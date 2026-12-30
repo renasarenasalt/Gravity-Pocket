@@ -1,0 +1,2345 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gravity Pocket</title>
+<style>
+  :root {
+    --titlebar-h: 44px;
+    --rail-w: 50px;
+    --sidebar-w: 244px;
+    --queue-w: 268px;
+    --bg-base: #0f0f11;
+    --surface-flat: #18181b;
+    --surface-elev: #202024;
+    --surface-hover: rgba(255, 255, 255, 0.065);
+    --surface-active: rgba(255, 255, 255, 0.11);
+    --border: rgba(255, 255, 255, 0.075);
+    --border-strong: rgba(255, 255, 255, 0.13);
+    --text-main: #f2f2f3;
+    --text-dim: #9b9ba3;
+    --text-muted: #686870;
+    --font-ui: "Segoe UI Variable Display", "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-base);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* =========================================================
+     LAYER 1: Full-Viewport WebGL Gravity Pocket Shader Canvas
+     ========================================================= */
+  #gl-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1;
+    display: block;
+    pointer-events: none;
+  }
+
+  /* =========================================================
+     UNIFIED SEAMLESS TITLEBAR (Seetun-inspired flat top bar)
+     Combined with window controls (- □ ×)
+     ========================================================= */
+  .titlebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--titlebar-h);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    padding: 0 4px 0 12px;
+    gap: 10px;
+    background: rgba(15, 15, 17, 0.58);
+    backdrop-filter: blur(26px) saturate(120%);
+    -webkit-backdrop-filter: blur(26px) saturate(120%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    -webkit-app-region: drag;
+  }
+
+  .titlebar button,
+  .titlebar input,
+  .titlebar .tb-interactive {
+    -webkit-app-region: no-drag;
+  }
+
+  /* Inward Black Hole App Icon */
+  .app-icon-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.14s;
+  }
+  .app-icon-btn:hover { background: var(--surface-hover); }
+
+  .tb-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    width: min(360px, 34vw);
+    padding: 0 10px 0 12px;
+    border-radius: 999px;
+    background: rgba(10, 10, 12, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.085);
+    transition: border-color 0.14s, background 0.14s;
+  }
+  .tb-search:focus-within {
+    border-color: rgba(255, 255, 255, 0.22);
+    background: rgba(10, 10, 12, 0.9);
+  }
+  .tb-search input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-main);
+    font-size: 12.5px;
+    width: 100%;
+    font-family: inherit;
+    user-select: text;
+  }
+  .tb-search input::placeholder { color: var(--text-muted); }
+
+  .tb-inline-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .tb-inline-btn:hover { color: var(--text-main); background: var(--surface-hover); }
+  .tb-inline-btn.pinned { color: var(--text-main); }
+
+  .tb-spacer { flex: 1; }
+
+  .tb-pill-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 30px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(10, 10, 12, 0.68);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .tb-pill-btn {
+    height: 22px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 11.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s;
+  }
+  .tb-pill-btn:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.07); }
+  .tb-pill-btn.active {
+    background: rgba(255, 255, 255, 0.14);
+    color: var(--text-main);
+  }
+
+  .tb-nav-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .tb-nav-btn:hover { background: var(--surface-hover); color: var(--text-main); }
+
+  /* Seamless Window Controls (- □ ×) */
+  .win-controls {
+    display: flex;
+    align-items: center;
+    height: var(--titlebar-h);
+    margin-left: 4px;
+  }
+  .win-btn {
+    width: 44px;
+    height: var(--titlebar-h);
+    border: none;
+    background: transparent;
+    color: #c8c8ce;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+  }
+  .win-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+  .win-btn.close:hover { background: #c42b1c; color: #fff; }
+
+  /* =========================================================
+     APP SHELL (Flat Seamless Grid below Titlebar)
+     ========================================================= */
+  .app-shell {
+    position: fixed;
+    top: var(--titlebar-h);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    display: grid;
+    grid-template-columns: var(--rail-w) var(--sidebar-w) 1fr var(--queue-w);
+    pointer-events: none;
+  }
+  .app-shell > * { pointer-events: auto; }
+
+  /* --- Far Left Icon Rail (Flat Transparent Mica) --- */
+  .icon-rail {
+    background: rgba(255, 255, 255, 0.014);
+    border-right: 1px solid rgba(255, 255, 255, 0.05);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 0 12px;
+    gap: 4px;
+  }
+  .rail-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s;
+  }
+  .rail-btn:hover { background: var(--surface-hover); color: var(--text-main); }
+  .rail-btn.active { background: var(--surface-active); color: var(--text-main); }
+  .rail-spacer { flex: 1; }
+  .rail-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: #27272c;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    display: grid;
+    place-items: center;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text-main);
+    cursor: pointer;
+  }
+
+  /* --- Left Library Sidebar (Flat Transparent Mica) --- */
+  .sidebar {
+    background: rgba(255, 255, 255, 0.022);
+    padding: 12px 10px 16px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    border-right: 1px solid rgba(255, 255, 255, 0.075);
+    scrollbar-width: none;
+  }
+  .sidebar::-webkit-scrollbar { display: none; }
+
+  .sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 6px 10px;
+  }
+  .sidebar-title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  .icon-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s;
+  }
+  .icon-btn:hover { background: var(--surface-hover); color: var(--text-main); }
+  .icon-btn.active { color: var(--text-main); background: var(--surface-active); }
+
+  .am-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-bottom: 6px;
+  }
+  .am-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: background 0.13s, color 0.13s;
+  }
+  .am-nav-item:hover { background: var(--surface-hover); color: var(--text-main); }
+  .am-nav-item.active {
+    background: var(--surface-active);
+    color: var(--text-main);
+    font-weight: 600;
+  }
+
+  .section-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    padding: 12px 7px 5px;
+  }
+  .sec-count {
+    font-size: 10px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .lib-tabs {
+    display: flex;
+    gap: 3px;
+    padding: 2px 4px 7px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lib-tabs::-webkit-scrollbar { display: none; }
+  .lib-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.13s, color 0.13s;
+  }
+  .lib-tab:hover { background: var(--surface-hover); color: var(--text-main); }
+  .lib-tab.active { background: var(--surface-active); color: var(--text-main); }
+
+  .lib-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.13s;
+    margin-bottom: 1.5px;
+    position: relative;
+  }
+  .lib-item:hover { background: var(--surface-hover); }
+  .lib-item.active {
+    background: var(--surface-active);
+    color: var(--text-main);
+  }
+  .lib-item.active::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 9px;
+    bottom: 9px;
+    width: 2.5px;
+    border-radius: 99px;
+    background: #ffffff;
+  }
+  .lib-thumb {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .lib-thumb.artist { border-radius: 50%; }
+  .lib-meta { min-width: 0; flex: 1; }
+  .lib-name {
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lib-sub {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+  .pin-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.13s, background 0.13s, color 0.13s;
+    flex-shrink: 0;
+  }
+  .lib-item:hover .pin-btn,
+  .pin-btn.pinned { opacity: 1; }
+  .pin-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+  .pin-btn.pinned { color: #f2f2f3; }
+  .pinned-empty {
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 5px 8px 8px;
+    line-height: 1.4;
+  }
+  .folder-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.055);
+    display: grid;
+    place-items: center;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+
+  /* --- Main Center Stage --- */
+  .main-stage {
+    position: relative;
+    height: calc(100vh - var(--titlebar-h));
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: transparent;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255,255,255,0.14) transparent;
+  }
+  .main-stage::-webkit-scrollbar { width: 6px; }
+  .main-stage::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
+  }
+
+  .main-content {
+    position: relative;
+    padding: 26px 28px 128px;
+    max-width: 1020px;
+    margin: 0 auto;
+  }
+
+  /* Hero Section — Clean Flat Layout */
+  .hero {
+    display: flex;
+    align-items: flex-end;
+    gap: 24px;
+    margin-bottom: 26px;
+    min-height: 204px;
+  }
+  .hero-art {
+    width: 204px;
+    height: 204px;
+    border-radius: 12px;
+    flex-shrink: 0;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .hero-info { flex: 1; min-width: 0; padding-bottom: 2px; }
+  .hero-title {
+    font-size: clamp(32px, 4vw, 48px);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+    margin-bottom: 10px;
+  }
+  .hero-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.065);
+    color: #d4d4d8;
+  }
+  .hero-desc {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text-dim);
+    max-width: 540px;
+    margin-bottom: 18px;
+  }
+  .hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .btn-play {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 26px;
+    border-radius: 999px;
+    border: none;
+    background: #f4f4f5;
+    color: #111113;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.13s;
+  }
+  .btn-play:hover { background: #ffffff; }
+  .btn-shuffle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 22px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.13s;
+  }
+  .btn-shuffle:hover { background: rgba(255, 255, 255, 0.11); }
+  .circle-action {
+    width: 35px;
+    height: 35px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--text-dim);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.13s, color 0.13s;
+  }
+  .circle-action:hover { background: rgba(255, 255, 255, 0.11); color: #fff; }
+  .circle-action.pinned { background: rgba(255, 255, 255, 0.14); color: #fff; }
+  .hero-actions-spacer { flex: 1; }
+
+  /* Tracklist */
+  .track-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    padding: 0 4px;
+  }
+  .track-list-head {
+    display: grid;
+    grid-template-columns: 32px 40px minmax(140px, 1.5fr) minmax(110px, 1fr) minmax(110px, 1.1fr) 52px 26px;
+    gap: 12px;
+    padding: 6px 10px 8px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    margin-bottom: 4px;
+  }
+  .track-list { display: flex; flex-direction: column; gap: 1px; }
+  .track-row {
+    display: grid;
+    grid-template-columns: 32px 40px minmax(140px, 1.5fr) minmax(110px, 1fr) minmax(110px, 1.1fr) 52px 26px;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    background: transparent;
+    transition: background 0.12s;
+  }
+  .track-row:hover { background: var(--surface-hover); }
+  .track-row.active { background: var(--surface-active); }
+  .t-num {
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .track-row.active .t-num { color: #ffffff; font-weight: 700; }
+  .t-art { width: 36px; height: 36px; border-radius: 6px; overflow: hidden; }
+  .t-title {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .t-artist, .t-album {
+    font-size: 12px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .t-dur {
+    font-size: 12px;
+    color: var(--text-dim);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* --- Right Queue Sidebar (Matching Flat Transparent Mica) --- */
+  .queue-panel {
+    background: rgba(255, 255, 255, 0.022);
+    padding: 14px 12px 16px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    border-left: 1px solid rgba(255, 255, 255, 0.075);
+    scrollbar-width: none;
+  }
+  .queue-panel::-webkit-scrollbar { display: none; }
+
+  .queue-header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; padding: 0 2px; }
+  .queue-title { font-size: 14px; font-weight: 700; }
+  .queue-count { font-size: 11px; color: var(--text-muted); }
+  .queue-controls { display: flex; align-items: center; gap: 2px; margin-bottom: 12px; }
+  .q-section {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin: 10px 2px 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .now-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px;
+    border-radius: 9px;
+    background: var(--surface-active);
+    margin-bottom: 10px;
+  }
+  .queue-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 5px 6px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .queue-item:hover { background: var(--surface-hover); }
+  .q-num { width: 18px; font-size: 11px; color: var(--text-muted); text-align: center; font-variant-numeric: tabular-nums; }
+  .q-thumb { width: 34px; height: 34px; border-radius: 6px; overflow: hidden; flex-shrink: 0; }
+  .q-meta { min-width: 0; flex: 1; }
+  .q-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-sub { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* =========================================================
+     FLOATING GLASS POCKET 1: Flat Bottom Player Bar
+     ========================================================= */
+  .player-bar {
+    position: fixed;
+    z-index: 30;
+    height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    gap: 14px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: transparent;
+    pointer-events: auto;
+  }
+  .player-left { display: flex; align-items: center; gap: 2px; }
+  .p-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: #e4e4e7;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+  }
+  .p-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+  .p-btn.active { color: #ffffff; background: rgba(255, 255, 255, 0.14); }
+  .player-center {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 190px;
+    max-width: 290px;
+    flex: 1;
+  }
+  .p-art {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    overflow: hidden;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .p-info { min-width: 0; flex: 1; }
+  .p-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .p-sub {
+    font-size: 10.5px;
+    color: rgba(242, 242, 243, 0.72);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .p-progress-wrap {
+    width: 100%;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.18);
+    border-radius: 99px;
+    margin-top: 4px;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .p-progress-fill {
+    height: 100%;
+    width: 28%;
+    background: #f4f4f5;
+    border-radius: 99px;
+  }
+  .player-right { display: flex; align-items: center; gap: 6px; }
+  .vol-slider { width: 64px; accent-color: #f4f4f5; cursor: pointer; height: 4px; }
+
+  /* =========================================================
+     FLOATING GLASS POCKET 2: Draggable "Órbita de Cristal"
+     ========================================================= */
+  .pocket-lens {
+    position: fixed;
+    z-index: 45;
+    width: 266px;
+    height: 78px;
+    border-radius: 39px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 22px;
+    cursor: grab;
+    background: transparent;
+    touch-action: none;
+  }
+  .pocket-lens:active { cursor: grabbing; }
+  .pocket-lens.bevel-subtle { border-radius: 16px; }
+
+  .eq-bars { display: flex; align-items: center; gap: 3px; height: 24px; flex-shrink: 0; }
+  .eq-bar {
+    width: 3px;
+    border-radius: 99px;
+    background: #f4f4f5;
+    transition: height 0.14s ease;
+  }
+  .pocket-text { min-width: 0; flex: 1; pointer-events: none; }
+  .pocket-title {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pocket-sub {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(242, 242, 243, 0.72);
+    margin-top: 2px;
+  }
+
+  /* =========================================================
+     Collapsible Flat Optical Parameter Lab
+     ========================================================= */
+  .lab-panel {
+    position: fixed;
+    top: calc(var(--titlebar-h) + 10px);
+    right: calc(var(--queue-w) + 12px);
+    width: 278px;
+    z-index: 60;
+    background: rgba(18, 18, 21, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px;
+    padding: 14px 15px 15px;
+    backdrop-filter: blur(24px);
+    display: none;
+  }
+  .lab-panel.open { display: block; }
+  .lab-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .lab-title { font-size: 12.5px; font-weight: 700; }
+  .lab-row { margin-bottom: 9px; }
+  .lab-label { display: flex; justify-content: space-between; font-size: 11px; color: #c4c4cc; margin-bottom: 4px; }
+  .lab-val { font-variant-numeric: tabular-nums; font-weight: 600; color: #fff; }
+  .lab-row input[type="range"] { width: 100%; accent-color: #f4f4f5; height: 4px; cursor: pointer; }
+  .lab-actions { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+  .lab-btn {
+    flex: 1;
+    min-width: 84px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-main);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .lab-btn:hover { background: rgba(255, 255, 255, 0.13); }
+  .lab-btn.primary { background: rgba(255, 255, 255, 0.15); }
+  .lab-hint { margin-top: 9px; font-size: 10.5px; color: var(--text-muted); line-height: 1.4; }
+
+  @media (max-width: 1080px) {
+    :root { --queue-w: 0px; }
+    .queue-panel { display: none; }
+    .lab-panel { right: 14px; }
+  }
+  @media (max-width: 800px) {
+    :root { --sidebar-w: 0px; }
+    .sidebar { display: none; }
+    .track-list-head, .track-row { grid-template-columns: 26px 38px 1fr 48px; }
+    .t-artist, .t-album, .t-more, .th-artist, .th-album, .th-more { display: none; }
+    .hero { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- LAYER 1: Real-time WebGL Gravity Pocket Shader -->
+  <canvas id="gl-canvas"></canvas>
+
+  <!-- UNIFIED SEAMLESS TITLEBAR (Seetun-style with integrated - □ ×) -->
+  <header class="titlebar" data-tauri-drag-region>
+    <!-- Inward Black Hole App Icon -->
+    <button class="app-icon-btn" id="appIconBtn" title="Gravity Pocket">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" stroke="#f2f2f3" stroke-width="1.25" stroke-opacity="0.32"/>
+        <ellipse cx="12" cy="12" rx="8.6" ry="3.3" transform="rotate(-22 12 12)" stroke="#f2f2f3" stroke-width="1.4" stroke-opacity="0.78"/>
+        <circle cx="12" cy="12" r="6.2" stroke="#f2f2f3" stroke-width="1.15" stroke-dasharray="10 6" stroke-opacity="0.62"/>
+        <circle cx="12" cy="12" r="4.1" fill="#09090b" stroke="#f2f2f3" stroke-width="1.5"/>
+        <circle cx="12" cy="12" r="1.6" fill="#000000"/>
+      </svg>
+    </button>
+
+    <button class="tb-nav-btn" title="Atrás">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+    <button class="tb-nav-btn" title="Adelante">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+    </button>
+
+    <!-- Seetun-style Search Pill with quick pin -->
+    <div class="tb-search tb-interactive">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8b8b96" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="text" id="globalSearch" placeholder="Search" />
+      <button class="tb-inline-btn" id="titlebarPinBtn" title="Fijar vista actual">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1h.5V4h-9v2H8a1 1 0 0 1 1 1z"/></svg>
+      </button>
+    </div>
+
+    <div class="tb-spacer" data-tauri-drag-region></div>
+
+    <!-- Flat Pill Control Group -->
+    <div class="tb-pill-group tb-interactive">
+      <button class="tb-pill-btn" id="toggleGridBtn" title="Mostrar/ocultar retícula">Retícula</button>
+      <button class="tb-pill-btn active" id="toggleLensBtn" title="Mostrar/ocultar lente Órbita de Cristal">Lente</button>
+      <button class="tb-pill-btn" id="toggleLabBtn" title="Parámetros ópticos">Óptica</button>
+    </div>
+
+    <!-- Seamless Integrated Window Controls (- □ ×) -->
+    <div class="win-controls tb-interactive">
+      <button class="win-btn" id="winMinBtn" title="Minimizar">
+        <svg width="11" height="11" viewBox="0 0 12 12"><rect x="1" y="5.5" width="10" height="1" fill="currentColor"/></svg>
+      </button>
+      <button class="win-btn" id="winMaxBtn" title="Maximizar / Restaurar">
+        <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><rect x="1.5" y="1.5" width="9" height="9" stroke="currentColor" stroke-width="1"/></svg>
+      </button>
+      <button class="win-btn close" id="winCloseBtn" title="Cerrar">
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 2l8 8M10 2l-8 8"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- LAYER 2: Crisp Flat Foreground UI -->
+  <div class="app-shell">
+    <!-- Slim Left Icon Rail -->
+    <nav class="icon-rail" aria-label="Navegación principal">
+      <button class="rail-btn" title="Buscar" id="railSearchBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </button>
+      <button class="rail-btn active" title="Escuchar" data-rail="home">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+      </button>
+      <button class="rail-btn" title="Artistas" data-rail="artists">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/></svg>
+      </button>
+      <button class="rail-btn" title="Álbumes" data-rail="albums">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="3.5"/></svg>
+      </button>
+      <button class="rail-btn" title="Recientes">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      </button>
+      <div class="rail-spacer"></div>
+      <div class="rail-avatar" title="Gravity Pocket">GP</div>
+    </nav>
+
+    <!-- Left Library Sidebar (Flat Transparent Mica) -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-title">Library</div>
+        <button class="icon-btn" title="Fijar / desanclar vista actual" id="addPlaylistBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1h.5V4h-9v2H8a1 1 0 0 1 1 1z"/></svg>
+        </button>
+      </div>
+
+      <div class="am-nav">
+        <div class="am-nav-item active" data-amnav="home">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+          <span>Escuchar</span>
+        </div>
+        <div class="am-nav-item" data-amnav="artists">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/></svg>
+          <span>Artistas</span>
+        </div>
+        <div class="am-nav-item" data-amnav="albums">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="3.5"/></svg>
+          <span>Álbumes</span>
+        </div>
+      </div>
+
+      <div class="section-label"><span>Fijados</span><span class="sec-count" id="pinnedCount">0</span></div>
+      <div id="pinnedList"></div>
+
+      <div class="section-label"><span>Biblioteca</span><span class="sec-count">Pinear</span></div>
+      <div class="lib-tabs" id="libTabs">
+        <button class="lib-tab active" data-libfilter="all">Todo</button>
+        <button class="lib-tab" data-libfilter="playlist">Playlists</button>
+        <button class="lib-tab" data-libfilter="artist">Artistas</button>
+        <button class="lib-tab" data-libfilter="album">Álbumes</button>
+      </div>
+      <div id="recentsList"></div>
+
+      <div class="section-label"><span>Carpetas</span><span>⌄</span></div>
+      <div id="foldersList"></div>
+    </aside>
+
+    <!-- Main Center Stage -->
+    <main class="main-stage" id="mainStage">
+      <div class="main-content" id="mainContent">
+        <section class="hero">
+          <div class="hero-art" id="heroArt"></div>
+          <div class="hero-info">
+            <h1 class="hero-title" id="heroTitle">Drum ‘n’ Bass</h1>
+            <div class="hero-badges">
+              <span class="hero-badge" id="heroBadge1">Gravity Pocket</span>
+              <span class="hero-badge" id="heroBadge2">10 tracks</span>
+              <span class="hero-badge" id="heroBadge3">Actualizado hoy</span>
+            </div>
+            <p class="hero-desc" id="heroDesc"></p>
+            <div class="hero-actions">
+              <button class="btn-play" id="heroPlayBtn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                <span id="heroPlayLabel">Play</span>
+              </button>
+              <button class="btn-shuffle" id="heroShuffleBtn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 3 5 5-5 5"/><path d="M4 20 21 8"/><path d="m21 16-5 5"/><path d="M4 4l5 5"/></svg>
+                Shuffle
+              </button>
+              <div class="hero-actions-spacer"></div>
+              <button class="circle-action" id="heroPinBtn" title="Fijar o desanclar">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1h.5V4h-9v2H8a1 1 0 0 1 1 1z"/></svg>
+              </button>
+              <button class="circle-action" id="resetPocketBtn" title="Centrar lente Órbita de Cristal">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <div class="track-list-head">
+          <div style="text-align:center;">#</div>
+          <div></div>
+          <div>Título</div>
+          <div class="th-artist">Artista</div>
+          <div class="th-album">Álbum</div>
+          <div style="text-align:right;">Duración</div>
+          <div class="th-more"></div>
+        </div>
+        <div class="track-list" id="trackList"></div>
+      </div>
+    </main>
+
+    <!-- Right Queue Sidebar (Flat Transparent Mica) -->
+    <aside class="queue-panel" id="queuePanel">
+      <div class="queue-header">
+        <div class="queue-title">Queue</div>
+        <div class="queue-count" id="queueCount">10 items</div>
+      </div>
+      <div class="queue-controls">
+        <button class="icon-btn" id="qShuffleBtn" title="Shuffle">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 3 5 5-5 5"/><path d="M4 20 21 8"/><path d="m21 16-5 5"/><path d="M4 4l5 5"/></svg>
+        </button>
+        <button class="icon-btn" id="qRepeatBtn" title="Repeat">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        </button>
+        <div style="flex:1"></div>
+        <button class="icon-btn" id="audioToggleBtn" title="Activar/silenciar audio sintetizado">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+        </button>
+      </div>
+
+      <div class="q-section"><span>Now playing</span><span id="qNowTime">0:00</span></div>
+      <div class="now-card" id="nowPlayingCard"></div>
+
+      <div class="q-section"><span>Continue playing</span><span id="qSubLabel">From Drum ‘n’ Bass</span></div>
+      <div id="queueList"></div>
+    </aside>
+  </div>
+
+  <!-- FLOATING GLASS POCKET 1: Bottom Player Bar -->
+  <div class="player-bar" id="playerBar">
+    <div class="player-left">
+      <button class="p-btn" id="pShuffle" title="Shuffle">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 3 5 5-5 5"/><path d="M4 20 21 8"/><path d="m21 16-5 5"/><path d="M4 4l5 5"/></svg>
+      </button>
+      <button class="p-btn" id="pPrev" title="Anterior">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+      </button>
+      <button class="p-btn" id="pPlay" title="Reproducir / Pausar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" id="pPlayIcon"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="p-btn" id="pNext" title="Siguiente">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+      </button>
+      <button class="p-btn" id="pRepeat" title="Repetir">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+      </button>
+    </div>
+
+    <div class="player-center">
+      <div class="p-art" id="pArt"></div>
+      <div class="p-info">
+        <div class="p-title" id="pTitle">Maybe</div>
+        <div class="p-sub" id="pSub">Teej &amp; KIAH · Figments, Part 1 - EP</div>
+        <div class="p-progress-wrap" id="pProgressWrap">
+          <div class="p-progress-fill" id="pProgressFill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="player-right">
+      <button class="p-btn" id="pLensQuick" title="Mostrar/ocultar lente">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      </button>
+      <input type="range" min="0" max="1" step="0.01" value="0.45" class="vol-slider" id="volSlider" title="Volumen" />
+    </div>
+  </div>
+
+  <!-- FLOATING GLASS POCKET 2: Draggable "Órbita de Cristal" -->
+  <div class="pocket-lens" id="pocketLens" title="Arrástrame sobre la app para ver el pozo gravitacional y la lupa óptica">
+    <div class="eq-bars" id="eqBars">
+      <div class="eq-bar" style="height:10px"></div>
+      <div class="eq-bar" style="height:20px"></div>
+      <div class="eq-bar" style="height:14px"></div>
+      <div class="eq-bar" style="height:18px"></div>
+    </div>
+    <div class="pocket-text">
+      <div class="pocket-title" id="pocketTitle">Órbita de Crist...</div>
+      <div class="pocket-sub" id="pocketSub">ARRASTRAR • ACTIVA</div>
+    </div>
+  </div>
+
+  <!-- Collapsible Flat Optical Parameter Lab -->
+  <section class="lab-panel" id="labPanel" aria-label="Laboratorio óptico Gravity Pocket">
+    <div class="lab-head">
+      <div class="lab-title">Parámetros Ópticos</div>
+      <button class="icon-btn" id="closeLabBtn" title="Cerrar">✕</button>
+    </div>
+
+    <div class="lab-row">
+      <div class="lab-label"><span>Gravedad (Manto)</span><span class="lab-val" id="val_gravity">0.33</span></div>
+      <input type="range" id="sl_gravity" min="0" max="1" step="0.01" value="0.33" />
+    </div>
+    <div class="lab-row">
+      <div class="lab-label"><span>Alcance del Pozo</span><span class="lab-val" id="val_wellRadius">19 px</span></div>
+      <input type="range" id="sl_wellRadius" min="6" max="80" step="1" value="19" />
+    </div>
+    <div class="lab-row">
+      <div class="lab-label"><span>Oscuridad del Pozo</span><span class="lab-val" id="val_darkness">0.20</span></div>
+      <input type="range" id="sl_darkness" min="0" max="0.8" step="0.01" value="0.20" />
+    </div>
+    <div class="lab-row">
+      <div class="lab-label"><span>Distorsión Letra (Inversa)</span><span class="lab-val" id="val_textWarp">0.00</span></div>
+      <input type="range" id="sl_textWarp" min="0" max="1" step="0.01" value="0.00" />
+    </div>
+    <div class="lab-row">
+      <div class="lab-label"><span>Zoom de Lupa</span><span class="lab-val" id="val_zoom">2.10×</span></div>
+      <input type="range" id="sl_zoom" min="1.0" max="3.2" step="0.02" value="2.10" />
+    </div>
+    <div class="lab-row">
+      <div class="lab-label"><span>Desenfoque Focal (Bokeh)</span><span class="lab-val" id="val_blur">0.54</span></div>
+      <input type="range" id="sl_blur" min="0" max="1.2" step="0.01" value="0.54" />
+    </div>
+    <div class="lab-row">
+      <div class="lab-label"><span>Aberración Cromática</span><span class="lab-val" id="val_aberration">0.21</span></div>
+      <input type="range" id="sl_aberration" min="0" max="1.0" step="0.01" value="0.21" />
+    </div>
+    <div class="lab-row">
+      <div class="lab-label"><span>Grano Óptico</span><span class="lab-val" id="val_grain">0.27</span></div>
+      <input type="range" id="sl_grain" min="0" max="0.9" step="0.01" value="0.27" />
+    </div>
+
+    <div class="lab-actions">
+      <button class="lab-btn primary" id="btnPresetBase">Resetear Base</button>
+      <button class="lab-btn" id="btnToggleBevel">Bisel: Cápsula</button>
+      <button class="lab-btn" id="btnPresetExtreme">Intenso</button>
+    </div>
+    <p class="lab-hint">
+      Arrastra la lente sobre portadas y texto para probar la refracción sin líneas de retícula. Activa <em>Retícula</em> en la barra superior si deseas ver el doblado geométrico.
+    </p>
+  </section>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. DATA MODEL — Playlists, Albums & Artists
+     ========================================================= */
+  const COVER_ART = {
+    dnb: (s = 210) => {
+      const c = document.createElement('canvas'); c.width = c.height = s;
+      const g = c.getContext('2d');
+      g.fillStyle = '#e7e4e0'; g.fillRect(0, 0, s, s);
+      g.save();
+      g.translate(s/2, s/2);
+      g.globalAlpha = 0.88;
+      g.fillStyle = '#c83e69';
+      g.beginPath(); g.moveTo(-s*0.52, -s*0.18); g.lineTo(-s*0.05, -s*0.54); g.lineTo(s*0.16, -s*0.2); g.lineTo(-s*0.32, s*0.35); g.closePath(); g.fill();
+      g.fillStyle = '#d45a2f';
+      g.beginPath(); g.moveTo(s*0.02, -s*0.42); g.lineTo(s*0.45, -s*0.18); g.lineTo(s*0.28, s*0.46); g.lineTo(-s*0.22, s*0.18); g.closePath(); g.fill();
+      g.fillStyle = '#5c2638';
+      g.beginPath(); g.moveTo(-s*0.44, s*0.44); g.lineTo(s*0.14, -s*0.06); g.lineTo(s*0.38, s*0.38); g.closePath(); g.fill();
+      g.fillStyle = '#a39c93';
+      g.beginPath(); g.moveTo(-s*0.15, s*0.48); g.lineTo(s*0.15, -s*0.45); g.lineTo(s*0.42, -s*0.35); g.lineTo(s*0.18, s*0.48); g.closePath(); g.fill();
+      g.restore();
+      g.fillStyle = '#ffffff';
+      g.textAlign = 'center';
+      g.font = `800 ${Math.round(s*0.07)}px system-ui, sans-serif`;
+      g.fillText('DRUM BASS', s/2, s*0.56);
+      return c;
+    },
+    orbita: (s = 210) => {
+      const c = document.createElement('canvas'); c.width = c.height = s;
+      const g = c.getContext('2d');
+      const bg = g.createLinearGradient(0, 0, s, s);
+      bg.addColorStop(0, '#141724'); bg.addColorStop(0.5, '#252c44'); bg.addColorStop(1, '#2f203a');
+      g.fillStyle = bg; g.fillRect(0, 0, s, s);
+      g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = Math.max(1.5, s*0.012);
+      for (let r = 0.16; r <= 0.42; r += 0.085) {
+        g.beginPath(); g.ellipse(s/2, s/2, s*r, s*r*0.52, -0.45, 0, Math.PI*2); g.stroke();
+      }
+      g.fillStyle = '#09090b';
+      g.beginPath(); g.arc(s/2, s/2, s*0.12, 0, Math.PI*2); g.fill();
+      return c;
+    },
+    neon: (s = 210) => {
+      const c = document.createElement('canvas'); c.width = c.height = s;
+      const g = c.getContext('2d');
+      const bg = g.createLinearGradient(0, 0, s, s);
+      bg.addColorStop(0, '#13262e'); bg.addColorStop(1, '#121318');
+      g.fillStyle = bg; g.fillRect(0, 0, s, s);
+      const rg = g.createRadialGradient(s*0.46, s*0.44, s*0.04, s*0.5, s*0.5, s*0.56);
+      rg.addColorStop(0, '#7db6cc'); rg.addColorStop(0.5, '#275575'); rg.addColorStop(1, 'transparent');
+      g.fillStyle = rg; g.fillRect(0, 0, s, s);
+      return c;
+    },
+    ember: (s = 210) => {
+      const c = document.createElement('canvas'); c.width = c.height = s;
+      const g = c.getContext('2d');
+      const bg = g.createLinearGradient(0, 0, s, s);
+      bg.addColorStop(0, '#211518'); bg.addColorStop(1, '#a64d36');
+      g.fillStyle = bg; g.fillRect(0, 0, s, s);
+      g.fillStyle = '#d9b26f';
+      g.beginPath(); g.arc(s*0.54, s*0.45, s*0.23, 0, Math.PI*2); g.fill();
+      g.fillStyle = 'rgba(18,14,16,0.72)';
+      g.fillRect(0, s*0.58, s, s*0.42);
+      return c;
+    },
+    lime: (s = 210) => {
+      const c = document.createElement('canvas'); c.width = c.height = s;
+      const g = c.getContext('2d');
+      g.fillStyle = '#181c1a'; g.fillRect(0, 0, s, s);
+      g.strokeStyle = '#6da688'; g.lineWidth = Math.max(2, s*0.022);
+      for (let i = 0; i < 6; i++) {
+        g.beginPath(); g.moveTo(s*(0.15+i*0.14), s*0.24); g.lineTo(s*(0.15+i*0.14), s*0.76); g.stroke();
+      }
+      return c;
+    },
+    sunset: (s = 210) => {
+      const c = document.createElement('canvas'); c.width = c.height = s;
+      const g = c.getContext('2d');
+      const bg = g.createLinearGradient(0, 0, s, s);
+      bg.addColorStop(0, '#2a223f'); bg.addColorStop(0.55, '#734565'); bg.addColorStop(1, '#b57b5b');
+      g.fillStyle = bg; g.fillRect(0, 0, s, s);
+      g.fillStyle = 'rgba(255,255,255,0.18)';
+      g.beginPath(); g.arc(s*0.5, s*0.52, s*0.24, 0, Math.PI*2); g.fill();
+      return c;
+    },
+    mono: (s = 210) => {
+      const c = document.createElement('canvas'); c.width = c.height = s;
+      const g = c.getContext('2d');
+      g.fillStyle = '#18181b'; g.fillRect(0, 0, s, s);
+      g.fillStyle = '#e4e4e7';
+      g.beginPath(); g.moveTo(s*0.2, s*0.75); g.lineTo(s*0.5, s*0.24); g.lineTo(s*0.8, s*0.75); g.closePath(); g.fill();
+      return c;
+    },
+    gold: (s = 210) => {
+      const c = document.createElement('canvas'); c.width = c.height = s;
+      const g = c.getContext('2d');
+      g.fillStyle = '#cfc18a'; g.fillRect(0, 0, s, s);
+      g.fillStyle = '#1d1d21'; g.fillRect(s*0.3, s*0.34, s*0.4, s*0.36);
+      g.fillStyle = '#f4f4f5'; g.fillRect(s*0.34, s*0.38, s*0.14, s*0.24);
+      return c;
+    }
+  };
+
+  const artCache = {};
+  const artUrlCache = {};
+  Object.keys(COVER_ART).forEach(k => {
+    const c = COVER_ART[k](220);
+    artCache[k] = c;
+    artUrlCache[k] = c.toDataURL('image/png');
+  });
+
+  const PLAYLISTS = [
+    {
+      id: 'dnb',
+      type: 'playlist',
+      title: 'Drum ‘n’ Bass',
+      sub: 'Playlist · 10 tracks',
+      art: 'dnb',
+      glowA: '#2c1e24',
+      glowB: '#18181d',
+      desc: 'Interfaz plana y limpia sin líneas ni efectos neón. Arrastra la cápsula Órbita de Cristal o haz scroll para ver cómo el contenido se curva bajo los paneles Mica.',
+      tracks: [
+        { title: 'Maybe', artist: 'Teej & KIAH', album: 'Figments, Part 1 - EP', dur: '3:08', art: 'orbita', freq: 110 },
+        { title: '3 2 1', artist: 'CHRYSTAL & Rudimental', album: '3 2 1 - Single', dur: '2:35', art: 'ember', freq: 130.8 },
+        { title: 'Out Of Control', artist: 'Wilkinson & JustHooks', album: 'Out Of Control - Single', dur: '3:13', art: 'neon', freq: 98 },
+        { title: 'Body Cage (feat. Bloom Twins)', artist: 'Andy C', album: 'Body Cage - Single', dur: '2:53', art: 'mono', freq: 123.5 },
+        { title: 'Fade Away (feat. Josie Man)', artist: 'Brookes Brothers', album: 'Fade Away - Single', dur: '2:59', art: 'sunset', freq: 146.8 },
+        { title: 'Low', artist: 'K Motionz', album: 'Low - Single', dur: '4:17', art: 'neon', freq: 87.3 },
+        { title: 'Stars Align', artist: '1991 & Grace Barton', album: 'Stars Align - Single', dur: '3:10', art: 'orbita', freq: 138.6 },
+        { title: 'Jagged', artist: 'Mohican Sun', album: 'Jagged - Single', dur: '4:05', art: 'lime', freq: 116.5 },
+        { title: 'Persevere (Nixxy Rain Remix)', artist: 'Keeno', album: 'Persevere - EP', dur: '3:42', art: 'gold', freq: 164.8 },
+        { title: 'Closer To The Sun', artist: 'Yarn', album: 'Closer To The Sun - Single', dur: '3:28', art: 'ember', freq: 103.8 }
+      ]
+    },
+    {
+      id: 'heavy',
+      type: 'playlist',
+      title: 'Heavyweight D&B',
+      sub: 'Playlist · 6 tracks',
+      art: 'lime',
+      glowA: '#1c2622',
+      glowB: '#16161b',
+      desc: 'Bajos densos y percusión precisa en un entorno oscuro minimalista pensado para uso diario.',
+      tracks: [
+        { title: 'Shadows', artist: 'Mollie Collins', album: 'Shadows - EP', dur: '3:19', art: 'mono', freq: 92.5 },
+        { title: 'Carnage (feat. Little Simz)', artist: 'Chase & Status', album: 'Generic Everything', dur: '3:44', art: 'ember', freq: 82.4 },
+        { title: 'Up (Way Down)', artist: 'Grafix', album: 'Up - Single', dur: '3:11', art: 'lime', freq: 110 },
+        { title: 'Hardline', artist: 'Freaks & Geeks, Fred V', album: 'Hardline - Single', dur: '2:56', art: 'sunset', freq: 123.5 },
+        { title: 'Lillies (feat. Jazmine Johnson)', artist: 'goddard.', album: 'Lillies - Single', dur: '3:04', art: 'neon', freq: 146.8 },
+        { title: 'Surrender', artist: 'Sub Focus', album: 'Evolve', dur: '3:51', art: 'orbita', freq: 98 }
+      ]
+    },
+    {
+      id: 'portals',
+      type: 'album',
+      title: 'portals//polarities',
+      sub: 'Álbum · Night Tapes',
+      art: 'orbita',
+      glowA: '#222436',
+      glowB: '#17171c',
+      desc: 'Texturas dream-pop y sintetizadores etéreos con estética sobria y transparente.',
+      tracks: [
+        { title: 'Órbita de Cristal', artist: 'Night Tapes', album: 'portals//polarities', dur: '4:02', art: 'orbita', freq: 174.6 },
+        { title: 'Drift', artist: 'Night Tapes', album: 'portals//polarities', dur: '3:49', art: 'neon', freq: 196 },
+        { title: 'Moonlike', artist: 'Night Tapes', album: 'portals//polarities', dur: '4:18', art: 'sunset', freq: 164.8 },
+        { title: 'Silver Glass', artist: 'Night Tapes', album: 'portals//polarities', dur: '3:35', art: 'mono', freq: 146.8 }
+      ]
+    },
+    {
+      id: 'exmachina',
+      type: 'album',
+      title: 'Ex Machina',
+      sub: 'Álbum · Metrik',
+      art: 'neon',
+      glowA: '#1c2830',
+      glowB: '#16161b',
+      desc: 'Electrónica cinematográfica limpia y directa, sin ornamentos innecesarios.',
+      tracks: [
+        { title: 'Gravity', artist: 'Metrik', album: 'Ex Machina', dur: '4:21', art: 'neon', freq: 130.8 },
+        { title: 'Ex Machina', artist: 'Metrik', album: 'Ex Machina', dur: '3:57', art: 'orbita', freq: 116.5 },
+        { title: 'Automata', artist: 'Metrik', album: 'Ex Machina', dur: '3:48', art: 'lime', freq: 98 },
+        { title: 'Hackers', artist: 'Metrik', album: 'Ex Machina', dur: '4:09', art: 'gold', freq: 146.8 }
+      ]
+    },
+    {
+      id: 'artist-nighttapes',
+      type: 'artist',
+      title: 'Night Tapes',
+      sub: 'Artista · Dream-pop',
+      art: 'sunset',
+      glowA: '#2a222b',
+      glowB: '#17171c',
+      desc: 'Trío de Londres/Estonia pineado en tu biblioteca con avatar circular.',
+      tracks: [
+        { title: 'Órbita de Cristal', artist: 'Night Tapes', album: 'portals//polarities', dur: '4:02', art: 'orbita', freq: 174.6 },
+        { title: 'Projections', artist: 'Night Tapes', album: 'Assisted Memories', dur: '3:46', art: 'sunset', freq: 164.8 },
+        { title: 'Drifting', artist: 'Night Tapes', album: 'portals//polarities', dur: '4:11', art: 'neon', freq: 146.8 },
+        { title: 'Forever', artist: 'Night Tapes', album: 'Download Spirit', dur: '3:58', art: 'mono', freq: 130.8 }
+      ]
+    },
+    {
+      id: 'artist-metrik',
+      type: 'artist',
+      title: 'Metrik',
+      sub: 'Artista · Drum & Bass',
+      art: 'ember',
+      glowA: '#2a1f1c',
+      glowB: '#16161b',
+      desc: 'Productor británico de drum & bass melódico y cinematográfico.',
+      tracks: [
+        { title: 'Gravity', artist: 'Metrik', album: 'Ex Machina', dur: '4:21', art: 'neon', freq: 130.8 },
+        { title: 'We Are The Energy', artist: 'Metrik', album: 'LIFE/THRILLS', dur: '3:44', art: 'ember', freq: 110 },
+        { title: 'Dying Light', artist: 'Metrik', album: 'Ex Machina', dur: '4:03', art: 'gold', freq: 123.5 },
+        { title: 'Cadence', artist: 'Metrik', album: 'Cadence - Single', dur: '3:52', art: 'orbita', freq: 146.8 }
+      ]
+    },
+    {
+      id: 'artist-subfocus',
+      type: 'artist',
+      title: 'Sub Focus',
+      sub: 'Artista · Electrónica',
+      art: 'gold',
+      glowA: '#28251c',
+      glowB: '#16161b',
+      desc: 'Referente del bass electrónico y los directos audiovisuales.',
+      tracks: [
+        { title: 'Surrender', artist: 'Sub Focus', album: 'Evolve', dur: '3:51', art: 'orbita', freq: 98 },
+        { title: 'Solar System', artist: 'Sub Focus', album: 'Portals', dur: '4:15', art: 'gold', freq: 110 },
+        { title: 'Off The Ground', artist: 'Sub Focus', album: 'Evolve', dur: '3:32', art: 'lime', freq: 130.8 },
+        { title: 'Desire', artist: 'Sub Focus', album: 'Desire - Single', dur: '3:04', art: 'sunset', freq: 146.8 }
+      ]
+    }
+  ];
+
+  const FOLDERS = [
+    { name: 'Bangers', sub: 'Folder · 2 playlists' },
+    { name: 'J-Pop', sub: 'Folder · 4 playlists' },
+    { name: 'Normal Human Stuff', sub: 'Folder · 4 playlists' },
+    { name: 'Random', sub: 'Folder · 2 playlists' }
+  ];
+
+  /* =========================================================
+     2. STATE & README EXACT BASE PRESET
+     ========================================================= */
+  const BASE_PARAMS = {
+    gravity: 0.33,
+    wellRadius: 19,
+    darkness: 0.20,
+    textWarp: 0.00,
+    zoom: 2.10,
+    blur: 0.54,
+    aberration: 0.21,
+    grain: 0.27
+  };
+
+  const PIN_STORAGE_KEY = 'gp_pinned_v1';
+  function loadPinnedIds() {
+    try {
+      const raw = localStorage.getItem(PIN_STORAGE_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr.filter(id => PLAYLISTS.some(p => p.id === id));
+      }
+    } catch {}
+    return ['heavy', 'artist-nighttapes', 'portals'];
+  }
+  function savePinnedIds() {
+    try { localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(state.pinnedIds)); } catch {}
+  }
+
+  const state = {
+    params: { ...BASE_PARAMS },
+    playlistId: 'dnb',
+    pinnedIds: loadPinnedIds(),
+    libFilter: 'all',
+    searchQuery: '',
+    trackIndex: 0,
+    isPlaying: true,
+    shuffle: false,
+    repeat: false,
+    progress: 0.28,
+    showGrid: false, // Flat by default — NO neon lines!
+    showLens: true,
+    subtleBevel: false,
+    audioEnabled: false,
+    volume: 0.45,
+    lens: { x: 0, y: 0, w: 266, h: 78, initialized: false },
+    dragging: false,
+    dragOffX: 0,
+    dragOffY: 0,
+    fgDirty: true
+  };
+
+  function getActivePlaylist() {
+    return PLAYLISTS.find(p => p.id === state.playlistId) || PLAYLISTS[0];
+  }
+  function getActiveTrack() {
+    const pl = getActivePlaylist();
+    return pl.tracks[state.trackIndex % pl.tracks.length];
+  }
+  function parseDuration(str) {
+    const [m, s] = str.split(':').map(Number);
+    return (m || 0) * 60 + (s || 0);
+  }
+  function fmtTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  /* =========================================================
+     3. DOM RENDERING
+     ========================================================= */
+  const el = id => document.getElementById(id);
+
+  const PIN_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1h.5V4h-9v2H8a1 1 0 0 1 1 1z"/></svg>`;
+  const PIN_OUTLINE_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1h.5V4h-9v2H8a1 1 0 0 1 1 1z"/></svg>`;
+
+  function renderArtBox(parent, key) {
+    parent.innerHTML = `<img src="${artUrlCache[key]}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">`;
+  }
+
+  function togglePin(id) {
+    const idx = state.pinnedIds.indexOf(id);
+    if (idx >= 0) state.pinnedIds.splice(idx, 1);
+    else state.pinnedIds.unshift(id);
+    savePinnedIds();
+    renderSidebar();
+    updatePinButtons();
+  }
+
+  function updatePinButtons() {
+    const isPinned = state.pinnedIds.includes(state.playlistId);
+    const heroPin = el('heroPinBtn');
+    const sidePin = el('addPlaylistBtn');
+    const tbPin = el('titlebarPinBtn');
+    if (heroPin) {
+      heroPin.classList.toggle('pinned', isPinned);
+      heroPin.innerHTML = isPinned ? PIN_SVG : PIN_OUTLINE_SVG;
+    }
+    if (sidePin) {
+      sidePin.classList.toggle('active', isPinned);
+      sidePin.innerHTML = isPinned ? PIN_SVG : PIN_OUTLINE_SVG;
+    }
+    if (tbPin) {
+      tbPin.classList.toggle('pinned', isPinned);
+      tbPin.innerHTML = isPinned ? PIN_SVG : PIN_OUTLINE_SVG;
+    }
+  }
+
+  function renderLibRow(p) {
+    const isPinned = state.pinnedIds.includes(p.id);
+    const isArtist = p.type === 'artist';
+    return `
+      <div class="lib-item ${p.id === state.playlistId ? 'active' : ''}" data-pl="${p.id}">
+        <div class="lib-thumb ${isArtist ? 'artist' : ''}"><img src="${artUrlCache[p.art]}" alt="" style="width:100%;height:100%;object-fit:cover"></div>
+        <div class="lib-meta">
+          <div class="lib-name">${p.title}</div>
+          <div class="lib-sub">${p.sub}</div>
+        </div>
+        <button class="pin-btn ${isPinned ? 'pinned' : ''}" data-pin="${p.id}" title="${isPinned ? 'Quitar de Fijados' : 'Fijar en barra lateral'}">
+          ${isPinned ? PIN_SVG : PIN_OUTLINE_SVG}
+        </button>
+      </div>
+    `;
+  }
+
+  function renderSidebar() {
+    const pinned = el('pinnedList');
+    const recents = el('recentsList');
+    const folders = el('foldersList');
+    const q = state.searchQuery.trim().toLowerCase();
+
+    const pinnedItems = state.pinnedIds
+      .map(id => PLAYLISTS.find(p => p.id === id))
+      .filter(Boolean)
+      .filter(p => !q || p.title.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q));
+
+    el('pinnedCount').textContent = pinnedItems.length;
+    pinned.innerHTML = pinnedItems.length
+      ? pinnedItems.map(renderLibRow).join('')
+      : `<div class="pinned-empty">Pasa el cursor sobre cualquier playlist, artista o álbum para fijarlo aquí.</div>`;
+
+    const filteredLib = PLAYLISTS
+      .filter(p => state.libFilter === 'all' || p.type === state.libFilter)
+      .filter(p => !q || p.title.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q));
+
+    recents.innerHTML = filteredLib.length
+      ? filteredLib.map(renderLibRow).join('')
+      : `<div class="pinned-empty">Sin resultados para “${q}”.</div>`;
+
+    folders.innerHTML = FOLDERS.map(f => `
+      <div class="lib-item">
+        <div class="folder-icon">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" opacity="0.82"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>
+        </div>
+        <div class="lib-meta">
+          <div class="lib-name">${f.name}</div>
+          <div class="lib-sub">${f.sub}</div>
+        </div>
+      </div>
+    `).join('');
+
+    document.querySelectorAll('.lib-tab').forEach(tab => {
+      tab.classList.toggle('active', tab.dataset.libfilter === state.libFilter);
+    });
+
+    document.querySelectorAll('[data-pl]').forEach(node => {
+      node.addEventListener('click', () => {
+        state.playlistId = node.dataset.pl;
+        state.trackIndex = 0;
+        state.progress = 0;
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('[data-pin]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        togglePin(btn.dataset.pin);
+      });
+    });
+
+    updatePinButtons();
+  }
+
+  function renderMain() {
+    const pl = getActivePlaylist();
+    const tr = getActiveTrack();
+    renderArtBox(el('heroArt'), pl.art);
+    el('heroTitle').textContent = pl.title;
+    el('heroBadge2').textContent = `${pl.tracks.length} tracks`;
+    el('heroDesc').textContent = pl.desc;
+    el('heroPlayLabel').textContent = state.isPlaying ? 'Pause' : 'Play';
+
+    const q = state.searchQuery.trim().toLowerCase();
+    const rows = pl.tracks
+      .map((t, i) => ({ ...t, idx: i }))
+      .filter(t => !q || t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || t.album.toLowerCase().includes(q));
+
+    el('trackList').innerHTML = rows.map(t => `
+      <div class="track-row ${t.idx === state.trackIndex ? 'active' : ''}" data-tidx="${t.idx}">
+        <div class="t-num">${t.idx === state.trackIndex && state.isPlaying ? '♪' : t.idx + 1}</div>
+        <div class="t-art"><img src="${artUrlCache[t.art]}" alt="" style="width:100%;height:100%;object-fit:cover"></div>
+        <div class="t-title">${t.title}</div>
+        <div class="t-artist">${t.artist}</div>
+        <div class="t-album">${t.album}</div>
+        <div class="t-dur">${t.dur}</div>
+        <div class="t-more" style="color:#686870;text-align:center;">⋯</div>
+      </div>
+    `).join('');
+
+    document.querySelectorAll('[data-tidx]').forEach(node => {
+      node.addEventListener('click', () => {
+        state.trackIndex = Number(node.dataset.tidx);
+        state.isPlaying = true;
+        state.progress = 0;
+        if (state.audioEnabled) triggerNote(getActiveTrack().freq);
+        renderAll();
+      });
+    });
+
+    renderArtBox(el('pArt'), tr.art);
+    el('pTitle').textContent = tr.title;
+    el('pSub').textContent = `${tr.artist} · ${tr.album}`;
+    el('pPlayIcon').innerHTML = state.isPlaying
+      ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>'
+      : '<path d="M8 5v14l11-7z"/>';
+    el('pShuffle').classList.toggle('active', state.shuffle);
+    el('pRepeat').classList.toggle('active', state.repeat);
+    el('pProgressFill').style.width = `${(state.progress * 100).toFixed(1)}%`;
+
+    const label = tr.title.length > 16 ? tr.title.slice(0, 15) + '…' : tr.title;
+    el('pocketTitle').textContent = state.playlistId === 'dnb' && state.trackIndex === 0 ? 'Órbita de Crist...' : label;
+    el('pocketSub').textContent = state.isPlaying ? 'ARRASTRAR • ACTIVA' : 'ARRASTRAR • PAUSA';
+    state.fgDirty = true;
+  }
+
+  function renderQueue() {
+    const pl = getActivePlaylist();
+    const tr = getActiveTrack();
+    el('queueCount').textContent = `${pl.tracks.length} items`;
+    el('qSubLabel').textContent = `From ${pl.title}`;
+    el('nowPlayingCard').innerHTML = `
+      <div class="q-thumb"><img src="${artUrlCache[tr.art]}" alt="" style="width:100%;height:100%;object-fit:cover"></div>
+      <div class="q-meta">
+        <div class="q-name">${tr.title}</div>
+        <div class="q-sub">${tr.artist} · ${tr.album}</div>
+      </div>
+    `;
+    const upcoming = pl.tracks
+      .map((t, i) => ({ ...t, idx: i }))
+      .filter(t => t.idx !== state.trackIndex);
+
+    el('queueList').innerHTML = upcoming.map((t, k) => `
+      <div class="queue-item" data-qidx="${t.idx}">
+        <div class="q-num">${k + 1}</div>
+        <div class="q-thumb"><img src="${artUrlCache[t.art]}" alt="" style="width:100%;height:100%;object-fit:cover"></div>
+        <div class="q-meta">
+          <div class="q-name">${t.title}</div>
+          <div class="q-sub">${t.artist} · ${t.album}</div>
+        </div>
+      </div>
+    `).join('');
+
+    document.querySelectorAll('[data-qidx]').forEach(node => {
+      node.addEventListener('click', () => {
+        state.trackIndex = Number(node.dataset.qidx);
+        state.isPlaying = true;
+        state.progress = 0;
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    renderSidebar();
+    renderMain();
+    renderQueue();
+    state.fgDirty = true;
+  }
+
+  /* =========================================================
+     4. OPTIONAL WEB AUDIO AMBIENT SYNTH
+     ========================================================= */
+  let audioCtx = null;
+  let lastBeatTime = 0;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function triggerNote(baseFreq = 110) {
+    if (!state.audioEnabled || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const filter = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(baseFreq, now);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.exponentialRampToValueAtTime(140, now + 0.42);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(state.volume * 0.08, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+    osc.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.5);
+  }
+
+  /* =========================================================
+     5. OFF-SCREEN SCENE CANVAS (Flat, muted, zero neon!)
+     ========================================================= */
+  const bgCanvas = document.createElement('canvas');
+  const bgCtx = bgCanvas.getContext('2d');
+  const fgCanvas = document.createElement('canvas');
+  const fgCtx = fgCanvas.getContext('2d');
+
+  function hexToRgba(hex, a) {
+    const h = hex.replace('#', '');
+    const n = parseInt(h, 16);
+    return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;
+  }
+
+  function drawBackgroundScene(timeSec, w, h) {
+    const pl = getActivePlaylist();
+    const scrollY = el('mainStage').scrollTop || 0;
+    const sidebarRect = el('sidebar').getBoundingClientRect();
+    const queueRect = el('queuePanel').getBoundingClientRect();
+    const mainStartX = sidebarRect.width > 0 ? sidebarRect.right : 50;
+    const mainEndX = queueRect.width > 0 ? queueRect.left : w;
+    const mainW = Math.max(200, mainEndX - mainStartX);
+
+    // Clean flat matte obsidian background
+    bgCtx.fillStyle = '#111113';
+    bgCtx.fillRect(0, 0, w, h);
+
+    // Very soft, muted atmospheric wash from the active cover (never neon!)
+    const orb1x = mainStartX + mainW * 0.25;
+    const orb1y = h * 0.22 - scrollY * 0.2;
+    const rg1 = bgCtx.createRadialGradient(orb1x, orb1y, 10, orb1x, orb1y, Math.max(420, mainW * 0.72));
+    rg1.addColorStop(0, hexToRgba(pl.glowA, 0.78));
+    rg1.addColorStop(1, 'rgba(17,17,19,0)');
+    bgCtx.fillStyle = rg1;
+    bgCtx.fillRect(0, 0, w, h);
+
+    // Optional grid lines (OFF by default!)
+    if (state.showGrid) {
+      const step = 54;
+      const offY = (-scrollY) % step;
+      bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      bgCtx.lineWidth = 1;
+      bgCtx.beginPath();
+      for (let x = 0; x <= w; x += step) {
+        bgCtx.moveTo(x + 0.5, 0);
+        bgCtx.lineTo(x + 0.5, h);
+      }
+      for (let y = offY; y <= h; y += step) {
+        bgCtx.moveTo(0, y + 0.5);
+        bgCtx.lineTo(w, y + 0.5);
+      }
+      bgCtx.stroke();
+    }
+
+    // Mirror real album artwork & rows into WebGL scene so Glass Pockets refract actual content
+    const heroArtEl = el('heroArt');
+    if (heroArtEl) {
+      const hr = heroArtEl.getBoundingClientRect();
+      if (hr.bottom > -20 && hr.top < h + 20) {
+        bgCtx.save();
+        bgCtx.globalAlpha = 0.85;
+        bgCtx.drawImage(artCache[pl.art], hr.left, hr.top, hr.width, hr.height);
+        bgCtx.restore();
+      }
+    }
+
+    const rowEls = document.querySelectorAll('.track-row');
+    rowEls.forEach((row, i) => {
+      const r = row.getBoundingClientRect();
+      if (r.bottom < -10 || r.top > h + 10) return;
+      const tidx = Number(row.dataset.tidx);
+      const trackIdx = Number.isFinite(tidx) ? tidx : i;
+      const tr = pl.tracks[trackIdx];
+      if (!tr) return;
+      bgCtx.save();
+      bgCtx.fillStyle = trackIdx === state.trackIndex ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.03)';
+      bgCtx.beginPath();
+      bgCtx.roundRect(r.left, r.top, r.width, r.height, 8);
+      bgCtx.fill();
+      const artBox = row.querySelector('.t-art');
+      if (artBox) {
+        const ar = artBox.getBoundingClientRect();
+        bgCtx.drawImage(artCache[tr.art], ar.left, ar.top, ar.width, ar.height);
+      }
+      bgCtx.restore();
+    });
+
+    // Subtle transparent Mica sheen behind BOTH left & right sidebars
+    if (sidebarRect.width > 0) {
+      const sg = bgCtx.createLinearGradient(0, 0, sidebarRect.right, h);
+      sg.addColorStop(0, hexToRgba(pl.glowA, 0.22));
+      sg.addColorStop(1, 'rgba(255, 255, 255, 0.02)');
+      bgCtx.fillStyle = sg;
+      bgCtx.fillRect(0, 0, sidebarRect.right, h);
+    }
+    if (queueRect.width > 0) {
+      const qg = bgCtx.createLinearGradient(queueRect.left, 0, w, h);
+      qg.addColorStop(0, 'rgba(255, 255, 255, 0.02)');
+      qg.addColorStop(1, hexToRgba(pl.glowA, 0.16));
+      bgCtx.fillStyle = qg;
+      bgCtx.fillRect(queueRect.left, 0, queueRect.width, h);
+    }
+  }
+
+  function drawForegroundTextAlpha() {
+    const w = fgCanvas.width, h = fgCanvas.height;
+    fgCtx.clearRect(0, 0, w, h);
+    const tr = el('pocketTitle').textContent || 'Órbita de Crist...';
+    const sub = el('pocketSub').textContent || 'ARRASTRAR • ACTIVA';
+    fgCtx.fillStyle = '#ffffff';
+    fgCtx.font = '700 17px "Segoe UI", system-ui, sans-serif';
+    fgCtx.textBaseline = 'middle';
+    fgCtx.fillText(tr, 54, h * 0.42);
+    fgCtx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+    fgCtx.fillText(sub, 54, h * 0.68);
+  }
+
+  /* =========================================================
+     6. WEBGL 1.0 FRAGMENT SHADER (EXACT README.md PHYSICS)
+     ========================================================= */
+  const glCanvas = el('gl-canvas');
+  const gl = glCanvas.getContext('webgl', { alpha: false, antialias: true });
+
+  const VERT_SRC = `
+    attribute vec2 a_pos;
+    varying vec2 v_uv;
+    void main() {
+      v_uv = a_pos * 0.5 + 0.5;
+      gl_Position = vec4(a_pos, 0.0, 1.0);
+    }
+  `;
+
+  const FRAG_SRC = `
+    precision highp float;
+    varying vec2 v_uv;
+
+    uniform sampler2D u_bgTex;
+    uniform sampler2D u_fgTex;
+    uniform vec2 u_resolution;
+    uniform float u_time;
+
+    uniform float u_gravity;
+    uniform float u_wellRadius;
+    uniform float u_darkness;
+    uniform float u_textWarp;
+    uniform float u_zoom;
+    uniform float u_blur;
+    uniform float u_aberration;
+    uniform float u_grain;
+
+    uniform float u_sidebarX;
+    uniform float u_queueX;
+    uniform vec4 u_playerRect;
+    uniform float u_playerRadius;
+    uniform vec4 u_pocketRect;
+    uniform float u_pocketRadius;
+    uniform float u_pocketActive;
+
+    float sdRoundBox(vec2 p, vec2 b, float r) {
+      vec2 q = abs(p) - b + vec2(r);
+      return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    }
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    vec3 sampleLensBokeh(vec2 uv, vec2 dir, float blurPx, float caStrength) {
+      vec2 px = 1.0 / u_resolution;
+      vec3 acc = vec3(0.0);
+      float wSum = 0.0;
+      const float GOLDEN = 2.39996323;
+
+      for (int i = 0; i < 12; i++) {
+        float fi = float(i);
+        float t = (fi + 0.5) / 12.0;
+        float r = sqrt(t) * blurPx;
+        float ang = fi * GOLDEN;
+        vec2 off = vec2(cos(ang), sin(ang)) * r * px;
+        vec2 sUv = clamp(uv + off, vec2(0.001), vec2(0.999));
+        vec2 caOff = dir * caStrength;
+        float cr = texture2D(u_bgTex, clamp(sUv + caOff, vec2(0.001), vec2(0.999))).r;
+        float cg = texture2D(u_bgTex, sUv).g;
+        float cb = texture2D(u_bgTex, clamp(sUv - caOff, vec2(0.001), vec2(0.999))).b;
+        float w = 1.0 - t * 0.25;
+        acc += vec3(cr, cg, cb) * w;
+        wSum += w;
+      }
+      return acc / max(wSum, 0.0001);
+    }
+
+    void main() {
+      vec2 fragPx = vec2(v_uv.x * u_resolution.x, (1.0 - v_uv.y) * u_resolution.y);
+      float falloff = max(u_wellRadius, 4.0);
+      vec2 totalPullPx = vec2(0.0);
+      float totalShadow = 0.0;
+
+      vec2 pRel = fragPx - u_playerRect.xy;
+      float pSdf = sdRoundBox(pRel, u_playerRect.zw, u_playerRadius);
+      vec2 lRel = fragPx - u_pocketRect.xy;
+      float lSdf = (u_pocketActive > 0.5) ? sdRoundBox(lRel, u_pocketRect.zw, u_pocketRadius) : 9999.0;
+
+      // Exterior seamless gravitational well
+      if (pSdf >= 0.0) {
+        float nr = pSdf / falloff;
+        totalPullPx += normalize(pRel + vec2(0.0001)) * (u_gravity * exp(-nr * nr * 1.45) * 34.0);
+        totalShadow += exp(-pSdf / (falloff * 1.35)) * u_darkness * 0.42;
+      }
+      if (u_pocketActive > 0.5 && lSdf >= 0.0) {
+        float nr = lSdf / falloff;
+        totalPullPx += normalize(lRel + vec2(0.0001)) * (u_gravity * exp(-nr * nr * 1.45) * 38.0);
+        totalShadow += exp(-lSdf / (falloff * 1.35)) * u_darkness * 0.46;
+      }
+
+      // 1D Gravity Pocket wells for left & right sidebars
+      if (u_sidebarX > 10.0) {
+        float dLeft = fragPx.x - u_sidebarX;
+        if (dLeft >= 0.0) {
+          float nr = dLeft / falloff;
+          totalPullPx.x += exp(-nr * nr * 1.45) * u_gravity * 28.0;
+          totalShadow += exp(-dLeft / (falloff * 1.35)) * u_darkness * 0.32;
+        }
+      }
+      if (u_queueX < u_resolution.x - 10.0) {
+        float dRight = u_queueX - fragPx.x;
+        if (dRight >= 0.0) {
+          float nr = dRight / falloff;
+          totalPullPx.x -= exp(-nr * nr * 1.45) * u_gravity * 28.0;
+          totalShadow += exp(-dRight / (falloff * 1.35)) * u_darkness * 0.32;
+        }
+      }
+
+      vec2 baseUv = clamp((fragPx + totalPullPx) / u_resolution, vec2(0.001), vec2(0.999));
+      vec3 col = texture2D(u_bgTex, vec2(baseUv.x, 1.0 - baseUv.y)).rgb;
+
+      // Both sidebars: clean flat transparent Mica glass
+      if (u_sidebarX > 10.0 && fragPx.x < u_sidebarX) {
+        float dEdge = abs(u_sidebarX - fragPx.x);
+        float edgeProx = exp(-dEdge / 26.0);
+        col = sampleLensBokeh(vec2(fragPx.x / u_resolution.x, 1.0 - fragPx.y / u_resolution.y), vec2(1.0, 0.0), u_blur * (5.0 + 7.0 * edgeProx), u_aberration * (0.0015 + 0.006 * edgeProx));
+        col = mix(col, vec3(0.11, 0.11, 0.125), 0.22 - 0.04 * edgeProx);
+        col += (hash21(fragPx + vec2(37.0, 91.0)) - 0.5) * 0.018;
+      }
+      if (u_queueX < u_resolution.x - 10.0 && fragPx.x > u_queueX) {
+        float dEdge = abs(fragPx.x - u_queueX);
+        float edgeProx = exp(-dEdge / 26.0);
+        col = sampleLensBokeh(vec2(fragPx.x / u_resolution.x, 1.0 - fragPx.y / u_resolution.y), vec2(-1.0, 0.0), u_blur * (5.0 + 7.0 * edgeProx), u_aberration * (0.0015 + 0.006 * edgeProx));
+        col = mix(col, vec3(0.11, 0.11, 0.125), 0.22 - 0.04 * edgeProx);
+        col += (hash21(fragPx + vec2(19.0, 53.0)) - 0.5) * 0.018;
+      }
+
+      col *= (1.0 - clamp(totalShadow, 0.0, 0.52));
+
+      // Bottom Player Bar Glass Pocket
+      if (pSdf < 0.0) {
+        vec2 nRel = pRel / max(u_playerRect.zw, vec2(1.0));
+        float rNorm = clamp(length(nRel), 0.0, 1.0);
+        vec2 dir = normalize(pRel + vec2(0.0001));
+        float barrel = 1.0 + 0.28 * rNorm * rNorm * (u_zoom - 0.85);
+        vec2 insideTopLeft = (u_playerRect.xy + (pRel / max(u_zoom, 0.5)) * (1.0 / barrel)) / u_resolution;
+        float edgeCurv = smoothstep(0.0, 1.0, rNorm);
+        vec3 lensCol = sampleLensBokeh(vec2(insideTopLeft.x, 1.0 - insideTopLeft.y), dir, u_blur * (3.5 + 10.5 * pow(edgeCurv, 1.6)), u_aberration * (0.002 + 0.011 * pow(edgeCurv, 1.7)));
+        lensCol = mix(lensCol, vec3(0.11, 0.11, 0.13), clamp(u_darkness * 0.65 + 0.22, 0.0, 0.52));
+        lensCol += (hash21(fragPx + fract(u_time) * 113.0) - 0.5) * u_grain * 0.09;
+        col = mix(col, lensCol, smoothstep(0.0, -1.5, pSdf));
+      }
+
+      // Draggable "Órbita de Cristal" Glass Pocket
+      if (u_pocketActive > 0.5 && lSdf < 0.0) {
+        vec2 nRel = lRel / max(u_pocketRect.zw, vec2(1.0));
+        float rNorm = clamp(length(nRel), 0.0, 1.0);
+        vec2 dir = normalize(lRel + vec2(0.0001));
+        float barrel = 1.0 + 0.28 * rNorm * rNorm * (u_zoom - 0.85);
+        vec2 lensRel = (lRel / max(u_zoom, 0.5)) * (1.0 / barrel);
+
+        vec2 localUv = (fragPx - (u_pocketRect.xy - u_pocketRect.zw)) / (u_pocketRect.zw * 2.0);
+        vec2 fgEps = vec2(1.0 / 266.0, 1.0 / 78.0);
+        vec2 textGrad = vec2(
+          texture2D(u_fgTex, vec2(localUv.x + fgEps.x, 1.0 - localUv.y)).a - texture2D(u_fgTex, vec2(localUv.x - fgEps.x, 1.0 - localUv.y)).a,
+          texture2D(u_fgTex, vec2(localUv.x, 1.0 - (localUv.y + fgEps.y))).a - texture2D(u_fgTex, vec2(localUv.x, 1.0 - (localUv.y - fgEps.y))).a
+        );
+        vec2 insideTopLeft = (u_pocketRect.xy + lensRel - textGrad * (u_textWarp * 32.0)) / u_resolution;
+        float edgeCurv = smoothstep(0.0, 1.0, rNorm);
+        vec3 lensCol = sampleLensBokeh(vec2(insideTopLeft.x, 1.0 - insideTopLeft.y), dir, u_blur * (3.5 + 11.5 * pow(edgeCurv, 1.5)), u_aberration * (0.003 + 0.015 * pow(edgeCurv, 1.5)));
+        lensCol = mix(lensCol, vec3(0.11, 0.12, 0.14), clamp(u_darkness * 0.55 + 0.16, 0.0, 0.45));
+        lensCol += vec3(0.85, 0.87, 0.90) * (smoothstep(-4.5, 0.0, lSdf) * 0.14);
+        lensCol += (hash21(fragPx + fract(u_time) * 179.0) - 0.5) * u_grain * 0.12;
+        col = mix(col, lensCol, smoothstep(0.0, -1.5, lSdf));
+      }
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(sh));
+    return sh;
+  }
+
+  let program = null, uniforms = {}, bgTex = null, fgTex = null;
+  if (gl) {
+    program = gl.createProgram();
+    gl.attachShader(program, compileShader(gl.VERTEX_SHADER, VERT_SRC));
+    gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
+    gl.linkProgram(program);
+    gl.useProgram(program);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(program, 'a_pos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    ['u_bgTex','u_fgTex','u_resolution','u_time','u_gravity','u_wellRadius','u_darkness','u_textWarp','u_zoom','u_blur','u_aberration','u_grain','u_sidebarX','u_queueX','u_playerRect','u_playerRadius','u_pocketRect','u_pocketRadius','u_pocketActive']
+      .forEach(n => uniforms[n] = gl.getUniformLocation(program, n));
+
+    const makeTex = unit => {
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return t;
+    };
+    bgTex = makeTex(0); fgTex = makeTex(1);
+    gl.uniform1i(uniforms.u_bgTex, 0);
+    gl.uniform1i(uniforms.u_fgTex, 1);
+    fgCanvas.width = 266; fgCanvas.height = 78;
+  }
+
+  /* =========================================================
+     7. LAYOUT SYNC, DRAG & SEAMLESS WINDOW CONTROLS
+     ========================================================= */
+  function positionPlayerBar() {
+    const w = window.innerWidth;
+    const sb = el('sidebar').getBoundingClientRect();
+    const qp = el('queuePanel').getBoundingClientRect();
+    const mainLeft = sb.width > 0 ? sb.right : 50;
+    const mainRight = qp.width > 0 ? qp.left : w;
+    const mainW = mainRight - mainLeft;
+    const barW = Math.min(540, Math.max(300, mainW - 44));
+    const barEl = el('playerBar');
+    barEl.style.width = `${barW}px`;
+    barEl.style.left = `${mainLeft + (mainW - barW) / 2}px`;
+    barEl.style.bottom = '18px';
+  }
+
+  function centerFloatingLens() {
+    const w = window.innerWidth, h = window.innerHeight;
+    const sb = el('sidebar').getBoundingClientRect();
+    const qp = el('queuePanel').getBoundingClientRect();
+    const mainLeft = sb.width > 0 ? sb.right : 50;
+    const mainRight = qp.width > 0 ? qp.left : w;
+    state.lens.x = Math.round(mainLeft + (mainRight - mainLeft) * 0.56 - state.lens.w / 2);
+    state.lens.y = Math.round(h * 0.45 - state.lens.h / 2);
+    state.lens.initialized = true;
+    applyLensPosition();
+  }
+
+  function applyLensPosition() {
+    const lensEl = el('pocketLens');
+    state.lens.x = Math.max(8, Math.min(window.innerWidth - state.lens.w - 8, state.lens.x));
+    state.lens.y = Math.max(50, Math.min(window.innerHeight - state.lens.h - 8, state.lens.y));
+    lensEl.style.left = `${state.lens.x}px`;
+    lensEl.style.top = `${state.lens.y}px`;
+    lensEl.style.display = state.showLens ? 'flex' : 'none';
+  }
+
+  function resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    glCanvas.width = w; glCanvas.height = h;
+    bgCanvas.width = w; bgCanvas.height = h;
+    if (gl) gl.viewport(0, 0, w, h);
+    positionPlayerBar();
+    if (!state.lens.initialized) centerFloatingLens();
+    else applyLensPosition();
+  }
+  window.addEventListener('resize', resize);
+
+  const lensEl = el('pocketLens');
+  lensEl.addEventListener('pointerdown', e => {
+    state.dragging = true;
+    state.dragOffX = e.clientX - state.lens.x;
+    state.dragOffY = e.clientY - state.lens.y;
+    lensEl.setPointerCapture(e.pointerId);
+  });
+  lensEl.addEventListener('pointermove', e => {
+    if (!state.dragging) return;
+    state.lens.x = e.clientX - state.dragOffX;
+    state.lens.y = e.clientY - state.dragOffY;
+    applyLensPosition();
+  });
+  lensEl.addEventListener('pointerup', e => {
+    state.dragging = false;
+    try { lensEl.releasePointerCapture(e.pointerId); } catch {}
+  });
+  lensEl.addEventListener('pointercancel', () => { state.dragging = false; });
+
+  // Window controls: works natively inside Tauri/Rust, falls back gracefully in browser
+  function getTauriWindow() {
+    return window.__TAURI__?.window?.getCurrentWindow?.() || window.__TAURI__?.window?.appWindow || null;
+  }
+  el('winMinBtn').addEventListener('click', () => {
+    const win = getTauriWindow();
+    if (win) win.minimize();
+  });
+  el('winMaxBtn').addEventListener('click', () => {
+    const win = getTauriWindow();
+    if (win) { win.toggleMaximize(); return; }
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
+  });
+  el('winCloseBtn').addEventListener('click', () => {
+    const win = getTauriWindow();
+    if (win) { win.close(); return; }
+    window.close();
+  });
+
+  /* =========================================================
+     8. CONTROLS & OPTICAL LAB
+     ========================================================= */
+  function togglePlay() {
+    state.isPlaying = !state.isPlaying;
+    if (state.isPlaying && state.audioEnabled) { ensureAudio(); triggerNote(getActiveTrack().freq); }
+    renderMain();
+  }
+  function nextTrack() {
+    const pl = getActivePlaylist();
+    state.trackIndex = state.shuffle ? Math.floor(Math.random() * pl.tracks.length) : (state.trackIndex + 1) % pl.tracks.length;
+    state.progress = 0;
+    if (state.audioEnabled) triggerNote(getActiveTrack().freq);
+    renderAll();
+  }
+  function prevTrack() {
+    const pl = getActivePlaylist();
+    state.trackIndex = (state.trackIndex - 1 + pl.tracks.length) % pl.tracks.length;
+    state.progress = 0;
+    renderAll();
+  }
+
+  el('heroPlayBtn').addEventListener('click', togglePlay);
+  el('pPlay').addEventListener('click', togglePlay);
+  el('pNext').addEventListener('click', nextTrack);
+  el('pPrev').addEventListener('click', prevTrack);
+  el('heroShuffleBtn').addEventListener('click', () => { state.shuffle = !state.shuffle; nextTrack(); });
+  el('pShuffle').addEventListener('click', () => { state.shuffle = !state.shuffle; renderMain(); });
+  el('qShuffleBtn').addEventListener('click', () => { state.shuffle = !state.shuffle; renderMain(); });
+  el('pRepeat').addEventListener('click', () => { state.repeat = !state.repeat; renderMain(); });
+  el('qRepeatBtn').addEventListener('click', () => { state.repeat = !state.repeat; renderMain(); });
+
+  el('globalSearch').addEventListener('input', e => {
+    state.searchQuery = e.target.value;
+    renderSidebar();
+    renderMain();
+  });
+  el('railSearchBtn').addEventListener('click', () => el('globalSearch').focus());
+  el('addPlaylistBtn').addEventListener('click', () => togglePin(state.playlistId));
+  el('heroPinBtn').addEventListener('click', () => togglePin(state.playlistId));
+  el('titlebarPinBtn').addEventListener('click', () => togglePin(state.playlistId));
+
+  function setNavFilter(v) {
+    state.libFilter = v === 'artists' ? 'artist' : (v === 'albums' ? 'album' : 'all');
+    document.querySelectorAll('[data-amnav]').forEach(n => n.classList.toggle('active', n.dataset.amnav === v));
+    document.querySelectorAll('[data-rail]').forEach(n => n.classList.toggle('active', n.dataset.rail === v));
+    renderSidebar();
+  }
+  document.querySelectorAll('.lib-tab').forEach(tab => {
+    tab.addEventListener('click', () => { state.libFilter = tab.dataset.libfilter; renderSidebar(); });
+  });
+  document.querySelectorAll('[data-amnav]').forEach(nav => nav.addEventListener('click', () => setNavFilter(nav.dataset.amnav)));
+  document.querySelectorAll('[data-rail]').forEach(btn => btn.addEventListener('click', () => setNavFilter(btn.dataset.rail)));
+
+  el('pProgressWrap').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    state.progress = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    el('pProgressFill').style.width = `${(state.progress * 100).toFixed(1)}%`;
+  });
+  el('volSlider').addEventListener('input', e => { state.volume = Number(e.target.value); });
+  el('audioToggleBtn').addEventListener('click', () => {
+    state.audioEnabled = !state.audioEnabled;
+    if (state.audioEnabled) { ensureAudio(); triggerNote(getActiveTrack().freq); }
+    el('audioToggleBtn').classList.toggle('active', state.audioEnabled);
+  });
+
+  el('toggleGridBtn').addEventListener('click', () => {
+    state.showGrid = !state.showGrid;
+    el('toggleGridBtn').classList.toggle('active', state.showGrid);
+  });
+  function setLensVisible(v) {
+    state.showLens = v;
+    el('toggleLensBtn').classList.toggle('active', v);
+    applyLensPosition();
+  }
+  el('toggleLensBtn').addEventListener('click', () => setLensVisible(!state.showLens));
+  el('pLensQuick').addEventListener('click', () => setLensVisible(!state.showLens));
+  el('resetPocketBtn').addEventListener('click', () => { setLensVisible(true); centerFloatingLens(); });
+
+  el('toggleLabBtn').addEventListener('click', () => {
+    const open = el('labPanel').classList.toggle('open');
+    el('toggleLabBtn').classList.toggle('active', open);
+  });
+  el('closeLabBtn').addEventListener('click', () => {
+    el('labPanel').classList.remove('open');
+    el('toggleLabBtn').classList.remove('active');
+  });
+
+  function syncSlidersUI() {
+    Object.keys(BASE_PARAMS).forEach(k => {
+      const sl = el('sl_' + k), vl = el('val_' + k);
+      if (!sl || !vl) return;
+      sl.value = state.params[k];
+      if (k === 'wellRadius') vl.textContent = `${Math.round(state.params[k])} px`;
+      else if (k === 'zoom') vl.textContent = `${Number(state.params[k]).toFixed(2)}×`;
+      else vl.textContent = Number(state.params[k]).toFixed(2);
+    });
+  }
+  Object.keys(BASE_PARAMS).forEach(k => {
+    const sl = el('sl_' + k);
+    if (sl) sl.addEventListener('input', () => { state.params[k] = Number(sl.value); syncSlidersUI(); });
+  });
+  el('btnPresetBase').addEventListener('click', () => { state.params = { ...BASE_PARAMS }; syncSlidersUI(); });
+  el('btnPresetExtreme').addEventListener('click', () => {
+    state.params = { gravity: 0.62, wellRadius: 34, darkness: 0.24, textWarp: 0.35, zoom: 2.35, blur: 0.58, aberration: 0.52, grain: 0.30 };
+    syncSlidersUI();
+  });
+  el('btnToggleBevel').addEventListener('click', () => {
+    state.subtleBevel = !state.subtleBevel;
+    el('pocketLens').classList.toggle('bevel-subtle', state.subtleBevel);
+    el('btnToggleBevel').textContent = state.subtleBevel ? 'Bisel: Sutil 16px' : 'Bisel: Cápsula';
+  });
+
+  /* =========================================================
+     9. RENDER LOOP
+     ========================================================= */
+  let prevTime = performance.now();
+  const eqBars = Array.from(document.querySelectorAll('.eq-bar'));
+
+  function frame(now) {
+    const dt = Math.min(0.1, (now - prevTime) / 1000);
+    prevTime = now;
+    const t = now * 0.001;
+
+    if (state.isPlaying) {
+      const tr = getActiveTrack();
+      const dur = Math.max(30, parseDuration(tr.dur));
+      state.progress += dt / dur;
+      if (state.progress >= 1) { if (state.repeat) state.progress = 0; else nextTrack(); }
+      el('pProgressFill').style.width = `${(state.progress * 100).toFixed(1)}%`;
+      el('qNowTime').textContent = fmtTime(state.progress * dur);
+      if (state.audioEnabled && now - lastBeatTime > 640) {
+        lastBeatTime = now;
+        const ratios = [1, 1.189, 1.335, 1.498];
+        triggerNote(tr.freq * ratios[Math.floor(t * 1.56) % ratios.length]);
+      }
+    }
+
+    eqBars.forEach((b, i) => {
+      const h = state.isPlaying ? 7 + Math.abs(Math.sin(t * (4.0 + i * 1.1) + i * 1.4)) * 16 : 6 + (i % 2) * 3;
+      b.style.height = `${h.toFixed(1)}px`;
+    });
+
+    if (gl && program) {
+      const w = glCanvas.width, h = glCanvas.height;
+      drawBackgroundScene(t, w, h);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, bgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bgCanvas);
+
+      if (state.fgDirty) {
+        drawForegroundTextAlpha();
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, fgTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fgCanvas);
+        state.fgDirty = false;
+      }
+
+      const sb = el('sidebar').getBoundingClientRect();
+      const qp = el('queuePanel').getBoundingClientRect();
+      const pb = el('playerBar').getBoundingClientRect();
+
+      gl.useProgram(program);
+      gl.uniform2f(uniforms.u_resolution, w, h);
+      gl.uniform1f(uniforms.u_time, t);
+      gl.uniform1f(uniforms.u_gravity, state.params.gravity);
+      gl.uniform1f(uniforms.u_wellRadius, state.params.wellRadius);
+      gl.uniform1f(uniforms.u_darkness, state.params.darkness);
+      gl.uniform1f(uniforms.u_textWarp, state.params.textWarp);
+      gl.uniform1f(uniforms.u_zoom, state.params.zoom);
+      gl.uniform1f(uniforms.u_blur, state.params.blur);
+      gl.uniform1f(uniforms.u_aberration, state.params.aberration);
+      gl.uniform1f(uniforms.u_grain, state.params.grain);
+      gl.uniform1f(uniforms.u_sidebarX, sb.width > 0 ? sb.right : 0);
+      gl.uniform1f(uniforms.u_queueX, qp.width > 0 ? qp.left : w + 100);
+      gl.uniform4f(uniforms.u_playerRect, pb.left + pb.width / 2, pb.top + pb.height / 2, pb.width / 2, pb.height / 2);
+      gl.uniform1f(uniforms.u_playerRadius, 14.0);
+      gl.uniform4f(uniforms.u_pocketRect, state.lens.x + state.lens.w / 2, state.lens.y + state.lens.h / 2, state.lens.w / 2, state.lens.h / 2);
+      gl.uniform1f(uniforms.u_pocketRadius, state.subtleBevel ? 16.0 : state.lens.h / 2);
+      gl.uniform1f(uniforms.u_pocketActive, state.showLens ? 1.0 : 0.0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  syncSlidersUI();
+  renderAll();
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
