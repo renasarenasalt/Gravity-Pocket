@@ -1887,6 +1887,22 @@
       return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
     }
 
+    // Exact outward SDF normal (pulls outside pixels directly toward nearest edge/corner)
+    vec2 roundBoxNormal(vec2 p, vec2 b, float r) {
+      vec2 q = abs(p) - b + vec2(r);
+      vec2 g = (q.x > 0.0 && q.y > 0.0)
+        ? normalize(q)
+        : (q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+      return g * vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+    }
+
+    // 0.0 along straight interior, 1.0 wrapping smoothly into rounded corners
+    float cornerFactor(vec2 p, vec2 b, float r) {
+      vec2 inner = max(b - vec2(r), vec2(0.0));
+      vec2 over = max(abs(p) - inner, vec2(0.0));
+      return clamp(length(over) / max(r, 1.0), 0.0, 1.0);
+    }
+
     float hash21(vec2 p) {
       p = fract(p * vec2(123.34, 456.21));
       p += dot(p, p + 45.32);
@@ -1928,16 +1944,18 @@
       vec2 lRel = fragPx - u_pocketRect.xy;
       float lSdf = (u_pocketActive > 0.5) ? sdRoundBox(lRel, u_pocketRect.zw, u_pocketRadius) : 9999.0;
 
-      // Exterior seamless gravitational well
+      // Exterior subtle seamless gravitational well (pulls softly toward nearest edge/corner)
       if (pSdf >= 0.0) {
         float nr = pSdf / falloff;
-        totalPullPx += normalize(pRel + vec2(0.0001)) * (u_gravity * exp(-nr * nr * 1.45) * 34.0);
-        totalShadow += exp(-pSdf / (falloff * 1.35)) * u_darkness * 0.42;
+        vec2 pDir = roundBoxNormal(pRel, u_playerRect.zw, u_playerRadius);
+        totalPullPx += pDir * (u_gravity * exp(-nr * nr * 1.45) * 16.0);
+        totalShadow += exp(-pSdf / (falloff * 1.35)) * u_darkness * 0.28;
       }
       if (u_pocketActive > 0.5 && lSdf >= 0.0) {
         float nr = lSdf / falloff;
-        totalPullPx += normalize(lRel + vec2(0.0001)) * (u_gravity * exp(-nr * nr * 1.45) * 38.0);
-        totalShadow += exp(-lSdf / (falloff * 1.35)) * u_darkness * 0.46;
+        vec2 lDir = roundBoxNormal(lRel, u_pocketRect.zw, u_pocketRadius);
+        totalPullPx += lDir * (u_gravity * exp(-nr * nr * 1.45) * 18.0);
+        totalShadow += exp(-lSdf / (falloff * 1.35)) * u_darkness * 0.30;
       }
 
       // 1D Gravity Pocket wells for left & right sidebars
@@ -1945,16 +1963,16 @@
         float dLeft = fragPx.x - u_sidebarX;
         if (dLeft >= 0.0) {
           float nr = dLeft / falloff;
-          totalPullPx.x += exp(-nr * nr * 1.45) * u_gravity * 28.0;
-          totalShadow += exp(-dLeft / (falloff * 1.35)) * u_darkness * 0.32;
+          totalPullPx.x += exp(-nr * nr * 1.45) * u_gravity * 14.0;
+          totalShadow += exp(-dLeft / (falloff * 1.35)) * u_darkness * 0.22;
         }
       }
       if (u_queueX < u_resolution.x - 10.0) {
         float dRight = u_queueX - fragPx.x;
         if (dRight >= 0.0) {
           float nr = dRight / falloff;
-          totalPullPx.x -= exp(-nr * nr * 1.45) * u_gravity * 28.0;
-          totalShadow += exp(-dRight / (falloff * 1.35)) * u_darkness * 0.32;
+          totalPullPx.x -= exp(-nr * nr * 1.45) * u_gravity * 14.0;
+          totalShadow += exp(-dRight / (falloff * 1.35)) * u_darkness * 0.22;
         }
       }
 
@@ -1979,27 +1997,33 @@
 
       col *= (1.0 - clamp(totalShadow, 0.0, 0.52));
 
-      // Bottom Player Bar Glass Pocket
+      // Bottom Player Bar Glass Pocket (corner-aware zoom)
       if (pSdf < 0.0) {
-        vec2 nRel = pRel / max(u_playerRect.zw, vec2(1.0));
-        float rNorm = clamp(length(nRel), 0.0, 1.0);
-        vec2 dir = normalize(pRel + vec2(0.0001));
-        float barrel = 1.0 + 0.28 * rNorm * rNorm * (u_zoom - 0.85);
-        vec2 insideTopLeft = (u_playerRect.xy + (pRel / max(u_zoom, 0.5)) * (1.0 / barrel)) / u_resolution;
-        float edgeCurv = smoothstep(0.0, 1.0, rNorm);
-        vec3 lensCol = sampleLensBokeh(vec2(insideTopLeft.x, 1.0 - insideTopLeft.y), dir, u_blur * (3.5 + 10.5 * pow(edgeCurv, 1.6)), u_aberration * (0.002 + 0.011 * pow(edgeCurv, 1.7)));
+        float minHalf = max(min(u_playerRect.z, u_playerRect.w), 1.0);
+        float edgeNorm = clamp(1.0 + pSdf / minHalf, 0.0, 1.0);
+        float cFactor = cornerFactor(pRel, u_playerRect.zw, u_playerRadius);
+        float rCurve = clamp(edgeNorm * (0.76 + 0.36 * cFactor), 0.0, 1.0);
+        float cornerZoom = u_zoom * (1.0 + 0.14 * cFactor * edgeNorm);
+        vec2 dir = roundBoxNormal(pRel, u_playerRect.zw, u_playerRadius);
+        float barrel = 1.0 + 0.34 * rCurve * rCurve * (u_zoom - 0.85);
+        vec2 insideTopLeft = (u_playerRect.xy + (pRel / max(cornerZoom, 0.5)) * (1.0 / barrel)) / u_resolution;
+        float edgeCurv = smoothstep(0.0, 1.0, rCurve);
+        vec3 lensCol = sampleLensBokeh(vec2(insideTopLeft.x, 1.0 - insideTopLeft.y), dir, u_blur * (3.2 + 10.5 * pow(edgeCurv, 1.5)), u_aberration * (0.002 + 0.011 * pow(edgeCurv, 1.5)));
         lensCol = mix(lensCol, vec3(0.11, 0.11, 0.13), clamp(u_darkness * 0.65 + 0.22, 0.0, 0.52));
         lensCol += (hash21(fragPx + fract(u_time) * 113.0) - 0.5) * u_grain * 0.09;
         col = mix(col, lensCol, smoothstep(0.0, -1.5, pSdf));
       }
 
-      // Draggable "Órbita de Cristal" Glass Pocket
+      // Draggable "Órbita de Cristal" Glass Pocket (corner-aware zoom)
       if (u_pocketActive > 0.5 && lSdf < 0.0) {
-        vec2 nRel = lRel / max(u_pocketRect.zw, vec2(1.0));
-        float rNorm = clamp(length(nRel), 0.0, 1.0);
-        vec2 dir = normalize(lRel + vec2(0.0001));
-        float barrel = 1.0 + 0.28 * rNorm * rNorm * (u_zoom - 0.85);
-        vec2 lensRel = (lRel / max(u_zoom, 0.5)) * (1.0 / barrel);
+        float minHalf = max(min(u_pocketRect.z, u_pocketRect.w), 1.0);
+        float edgeNorm = clamp(1.0 + lSdf / minHalf, 0.0, 1.0);
+        float cFactor = cornerFactor(lRel, u_pocketRect.zw, u_pocketRadius);
+        float rCurve = clamp(edgeNorm * (0.76 + 0.36 * cFactor), 0.0, 1.0);
+        float cornerZoom = u_zoom * (1.0 + 0.18 * cFactor * edgeNorm);
+        vec2 dir = roundBoxNormal(lRel, u_pocketRect.zw, u_pocketRadius);
+        float barrel = 1.0 + 0.34 * rCurve * rCurve * (u_zoom - 0.85);
+        vec2 lensRel = (lRel / max(cornerZoom, 0.5)) * (1.0 / barrel);
 
         vec2 localUv = (fragPx - (u_pocketRect.xy - u_pocketRect.zw)) / (u_pocketRect.zw * 2.0);
         vec2 fgEps = vec2(1.0 / 266.0, 1.0 / 78.0);
@@ -2008,8 +2032,8 @@
           texture2D(u_fgTex, vec2(localUv.x, 1.0 - (localUv.y + fgEps.y))).a - texture2D(u_fgTex, vec2(localUv.x, 1.0 - (localUv.y - fgEps.y))).a
         );
         vec2 insideTopLeft = (u_pocketRect.xy + lensRel - textGrad * (u_textWarp * 32.0)) / u_resolution;
-        float edgeCurv = smoothstep(0.0, 1.0, rNorm);
-        vec3 lensCol = sampleLensBokeh(vec2(insideTopLeft.x, 1.0 - insideTopLeft.y), dir, u_blur * (3.5 + 11.5 * pow(edgeCurv, 1.5)), u_aberration * (0.003 + 0.015 * pow(edgeCurv, 1.5)));
+        float edgeCurv = smoothstep(0.0, 1.0, rCurve);
+        vec3 lensCol = sampleLensBokeh(vec2(insideTopLeft.x, 1.0 - insideTopLeft.y), dir, u_blur * (3.2 + 11.5 * pow(edgeCurv, 1.45)), u_aberration * (0.003 + 0.014 * pow(edgeCurv, 1.45)));
         lensCol = mix(lensCol, vec3(0.11, 0.12, 0.14), clamp(u_darkness * 0.55 + 0.16, 0.0, 0.45));
         lensCol += vec3(0.85, 0.87, 0.90) * (smoothstep(-4.5, 0.0, lSdf) * 0.14);
         lensCol += (hash21(fragPx + fract(u_time) * 179.0) - 0.5) * u_grain * 0.12;
