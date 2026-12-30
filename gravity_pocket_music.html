@@ -2130,21 +2130,45 @@
   });
   lensEl.addEventListener('pointercancel', () => { state.dragging = false; });
 
-  // Window controls: works natively inside Tauri/Rust, falls back gracefully in browser
+  // Window controls & drag: works natively inside Rust (wry/tao) or Tauri, falls back gracefully in browser
+  function sendNativeIpc(msg) {
+    if (window.ipc && typeof window.ipc.postMessage === 'function') {
+      window.ipc.postMessage(msg);
+      return true;
+    }
+    return false;
+  }
   function getTauriWindow() {
     return window.__TAURI__?.window?.getCurrentWindow?.() || window.__TAURI__?.window?.appWindow || null;
   }
+  const titlebarEl = document.querySelector('.titlebar');
+  if (titlebarEl) {
+    titlebarEl.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      if (e.target.closest('button, input, .tb-interactive')) return;
+      sendNativeIpc('win:drag');
+    });
+    titlebarEl.addEventListener('dblclick', e => {
+      if (e.target.closest('button, input, .tb-interactive')) return;
+      if (sendNativeIpc('win:maximize')) return;
+      const win = getTauriWindow();
+      if (win) win.toggleMaximize();
+    });
+  }
   el('winMinBtn').addEventListener('click', () => {
+    if (sendNativeIpc('win:minimize')) return;
     const win = getTauriWindow();
     if (win) win.minimize();
   });
   el('winMaxBtn').addEventListener('click', () => {
+    if (sendNativeIpc('win:maximize')) return;
     const win = getTauriWindow();
     if (win) { win.toggleMaximize(); return; }
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
     else document.exitFullscreen?.().catch(() => {});
   });
   el('winCloseBtn').addEventListener('click', () => {
+    if (sendNativeIpc('win:close')) return;
     const win = getTauriWindow();
     if (win) { win.close(); return; }
     window.close();
