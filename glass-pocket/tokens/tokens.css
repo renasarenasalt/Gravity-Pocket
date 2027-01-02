@@ -1,0 +1,65 @@
+/* Glass Pocket: reglas del cristal de Groma como tokens.
+   Sale de gravity.js (GRAV.glass y GRAV.lens), gravity.css y tu archivo Gravity Pocket.
+   Las pantallas usan estos nombres, nunca valores sueltos. Oscuro es la base; .light / .lt cambia solo lo que cambia. */
+:root {
+  /* 1. Niveles de cristal: cuanto pesa el lente (data-lens de GRAV.glass) */
+  --gp-lens-0: 0;      /* aire: sin cristal, solo el brillo al pasar (filas, celdas) */
+  --gp-lens-1: .6;     /* hoja: chips, filtros, campos, avisos pequeños */
+  --gp-lens-2: 1;      /* boton: botones redondos, pill, buscar cerrado */
+  --gp-lens-3: 2;      /* capsula: reproductor, isla de letra, mini reproductor */
+  --gp-lens-4: 2.6;    /* lente: la lupa que arrastras, buscar abierto, rueda de tiempo */
+
+  /* 2. Cuanto difumina (feGaussianBlur = 1.2 x nivel; sin filtro de lente: blur fijo) */
+  --gp-blur-k: 1.2;
+  --gp-blur-fallback: 14px;
+  --gp-saturate: 1.5;
+  --gp-brightness: 1.06;
+
+  /* 3. Cuanto deforma (GRAV.lens): borde que dobla = min(alto x .42, 26px); empuje = nivel x min(alto, 60) x .55 */
+  --gp-bezel-k: .42;
+  --gp-bezel-max: 26px;
+  --gp-push-k: .55;
+  --gp-split-g: 1.12;  /* el verde se desplaza 12 % mas que el rojo */
+  --gp-split-b: 1.24;  /* el azul 24 % mas: la luz se separa en colores en el borde */
+  /* lo que pasa debajo (lensRows): alcance, cuanto crece, cuanto se aparta en el borde */
+  --gp-under-reach: 64px;  --gp-under-grow: .2;  --gp-under-push: 8px;
+
+  /* 4. Relleno del cristal (arriba, abajo) */
+  --gp-fill-top: .11;  --gp-fill-bottom: .03;
+  --gp-fill-capsula-top: .07; --gp-fill-capsula-bottom: .015;
+
+  /* 5. Borde de luz */
+  --gp-edge-top: rgba(255,255,255,.26);   /* linea de luz arriba */
+  --gp-edge-bottom: rgba(255,255,255,.05);
+  --gp-ring: rgba(255,255,255,.08);       /* contorno de 1px por dentro */
+  --gp-inner: inset 0 0 18px rgba(255,255,255,.04);
+  --gp-hover: rgba(255,255,255,.18);      /* luz que sigue al puntero, circulo de 140px */
+  --gp-hover-size: 140px;
+
+  /* 6. Halo (solo la capsula mientras suena) */
+  --gp-halo: 0 0 26px 6px rgba(185,168,255,.34), 0 0 60px 10px rgba(59,166,255,.14);
+  --gp-halo-breath: 1s;   /* respira: de .35 a 1 de opacidad */
+
+  /* 7. Sombra: el cristal flota, nunca una linea dura */
+  --gp-shadow-1: 0 8px 22px rgba(0,0,0,.3);
+  --gp-shadow-3: 0 18px 44px rgba(0,0,0,.55);
+
+  /* 8. Forma */
+  --gp-r-hoja: 12px; --gp-r-boton: 999px; --gp-r-capsula: 999px; --gp-r-panel: 26px;
+
+  /* 9. Movimiento del cristal (mismos tokens de Gravity) */
+  --gp-ease-out: cubic-bezier(.16,1,.3,1); --gp-ease-mag: cubic-bezier(.85,0,1,.45); --gp-ease-sink: cubic-bezier(.55,0,.8,.3);
+  --gp-press: .95;  --gp-t-fast: .18s; --gp-t-mid: .36s; --gp-t-slow: .56s;
+}
+.light, .lt {
+  --gp-fill-top: .62; --gp-fill-bottom: .34;               /* cristal blanco esmerilado */
+  --gp-fill-capsula-top: .62; --gp-fill-capsula-bottom: .34;
+  --gp-edge-top: rgba(255,255,255,.9);
+  --gp-ring: rgba(22,22,30,.09);
+  --gp-shadow-1: 0 8px 22px rgba(20,20,40,.16);
+  --gp-shadow-3: 0 18px 44px rgba(20,20,40,.18);
+  --gp-halo: 0 0 26px 6px rgba(185,168,255,.30), 0 0 60px 10px rgba(59,166,255,.12);
+}
+/* modo ligero y reducir transparencia: cristal opaco, sin lente ni luz que sigue */
+.lite, .reduce-transparency { --gp-lens-1: 0; --gp-lens-2: 0; --gp-lens-3: 0; --gp-lens-4: 0; --gp-solid: #121215; }
+.lite.light, .light .reduce-transparency { --gp-solid: #ffffff; }

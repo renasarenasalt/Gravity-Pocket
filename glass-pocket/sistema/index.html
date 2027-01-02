@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gravity: el sistema de diseño de Groma</title>
+<link rel="stylesheet" href="gravity.css">
+<style>
+  /* La página sigue la misma retícula que la app: todo cae en múltiplos de 8 px.
+     96 entre secciones, 8 del título a su texto, 32 del texto a la muestra, 24 entre muestras, 12 de una muestra a su nota. */
+  body { overflow-y: auto; background: var(--bg); }
+  .doc { max-width: 1088px; margin: 0 auto; padding: 80px 40px 128px; }
+  .hero { display: block; }
+  .hero canvas { width: 232px; height: 64px; display: block; }
+  .hero p { margin-top: 16px; }
+  section { margin-top: 96px; }
+  h2.s { font: 800 24px/32px var(--brand); letter-spacing: -.02em; margin: 0; }
+  h3.s { font: 700 15px/24px var(--font); margin: 48px 0 0; }
+  h2.s + .lead, h3.s + .lead { margin-top: 8px; }
+  .lead { color: var(--dim); max-width: 64ch; font: 400 14px/24px var(--font); margin: 0; }
+  .lead + .spec, .lead + .row, .lead + .grid { margin-top: 32px; }
+  .hole-stage + .spec, .spec + .spec, .row + .row, .grid + .row, .row + .grid { margin-top: 24px; }
+  .cap { margin-top: 12px; font: 400 12.5px/20px var(--font); color: var(--faint); max-width: 64ch; }
+  .spec { position: relative; border-radius: var(--r-panel); background: var(--panel); padding: 32px; box-shadow: var(--sh-float); overflow: hidden; }
+  .row { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .grid { display: grid; gap: 24px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } .g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } .g6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  @media (max-width: 820px) { .g4, .g5, .g6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .g2, .g3 { grid-template-columns: 1fr; } .doc { padding: 56px 20px 96px; } }
+  /* muestras de color */
+  .chip i { display: block; height: 72px; border-radius: var(--r-m); box-shadow: inset 0 0 0 1px rgba(244,244,246,.06); }
+  .chip b { display: block; font: 600 13px/20px var(--font); margin-top: 12px; } .chip span { display: block; font: 400 12px/16px var(--font); color: var(--dim); }
+  /* tipos */
+  .type { display: grid; grid-template-columns: 264px minmax(0, 1fr); column-gap: 24px; }
+  .type > * { padding: 20px 0; border-bottom: 1px solid var(--line); display: flex; align-items: center; min-height: 72px; box-sizing: border-box; }
+  .type > small { font: 400 12px/16px var(--font); color: var(--faint); }
+  /* espacio: cada paso es un cuadrado de ese tamaño, todos parados sobre la misma línea */
+  .space { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 24px; align-items: end; }
+  .space .q { background: rgba(185,168,255,.3); border-radius: 2px; }
+  .space small { display: block; margin-top: 12px; font: 600 12px/16px var(--font); color: var(--dim); }
+  /* radios y sombras: casillas iguales, la nota siempre debajo */
+  .tile2 { aspect-ratio: 1; background: var(--panel2); }
+  .tile2 + b { display: block; margin-top: 12px; font: 600 13px/20px var(--font); } .tile2 + b + span { display: block; font: 400 12px/16px var(--font); color: var(--dim); }
+  .mica { background: linear-gradient(180deg, rgba(24,24,28,.92), rgba(13,13,16,.96)); box-shadow: var(--sh-edge-r), inset 0 0 0 1px rgba(255,255,255,.04); }
+  .mica::before { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 60% at 0% 0%, rgba(59,166,255,.07), transparent 60%), radial-gradient(90% 50% at 100% 100%, rgba(255,93,143,.06), transparent 60%); }
+  .stage { position: relative; height: 240px; border-radius: var(--r-panel); overflow: hidden; background: #111; box-shadow: var(--sh-float); }
+  .stage canvas.bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .stage .row { position: absolute; left: 32px; right: 32px; bottom: 32px; gap: 12px; align-items: center; }
+  .spec h4 { position: relative; font: 600 13px/20px var(--font); margin: 0; } .spec p { position: relative; margin: 4px 0 0; font: 400 12.5px/20px var(--font); color: var(--dim); }
+  /* líquido magnético */
+  .demo-h { display: inline-flex; padding: 3px; border-radius: 13px; background: rgba(244,244,246,.05); }
+  .demo-h button { height: 36px; padding: 0 18px; border-radius: 10px; color: var(--dim); font: 600 13px/1 var(--font); }
+  .demo-h button[aria-pressed="true"] { color: var(--text); }
+  .demo-v { position: relative; display: grid; gap: 1px; width: 200px; }
+  .demo-v button { position: relative; height: 38px; padding: 0 12px; border-radius: 11px; color: var(--dim); text-align: left; font: 500 14px/1 var(--font); z-index: 1; }
+  .demo-v button.on { color: var(--text); }
+  .demo-v .ind { position: absolute; inset: 0; pointer-events: none; }
+  .demo-v .g-liq > i { right: 0; height: 38px; }
+  .liqcol { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 48px; align-items: start; }
+  .steps { display: grid; gap: 16px; } .steps div { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; } .steps i { width: 24px; height: 24px; border-radius: 50%; background: rgba(244,244,246,.08); display: grid; place-items: center; font: 700 11px/1 var(--font); font-style: normal; color: var(--dim); }
+  .steps b { display: block; font: 600 13px/20px var(--font); } .steps span { display: block; font: 400 12.5px/20px var(--font); color: var(--dim); }
+  /* agujero negro */
+  .hole-stage { position: relative; height: 240px; border-radius: var(--r-panel); overflow: hidden; box-shadow: var(--sh-float); user-select: none; cursor: pointer; }
+  .hole-stage canvas.bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hole-stage .hint { position: absolute; left: 32px; bottom: 32px; font: 600 13px/20px var(--font); }
+  .seekdemo { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 12px; align-items: center; font: 400 12px/1 var(--font); color: var(--dim); font-variant-numeric: tabular-nums; }
+  .seekdemo .e { text-align: right; }
+  /* piezas */
+  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+  .capwrap { position: relative; height: 136px; border-radius: var(--r-panel); overflow: hidden; box-shadow: var(--sh-float); }
+  .capwrap canvas.bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .capwrap .player { position: absolute; left: 24px; right: 24px; bottom: 24px; margin: 0; }
+  .ctx.static { position: relative; display: block; width: 240px; }
+  .glowbox { position: relative; height: 240px; border-radius: var(--r-panel); overflow: hidden; background: var(--bg); box-shadow: var(--sh-float); cursor: pointer; }
+  .glowbox .glow { top: -40px; left: 0; right: 0; height: 320px; }
+  .glowbox h4 { position: absolute; left: 32px; bottom: 32px; z-index: 1; font: 800 32px/40px var(--brand); letter-spacing: -.03em; margin: 0; }
+  .box { height: 160px; border-radius: var(--r-panel); background: linear-gradient(180deg, #202026, #141417); box-shadow: var(--sh-float); display: grid; place-items: center; color: var(--dim); font: 500 13px/20px var(--font); }
+</style></head>
+<body>
+<div class="doc">
+  <header class="hero"><canvas id="wm" role="img" aria-label="Groma"></canvas><p class="lead">Gravity es la capa de diseño de Groma. Toda la app usa solo estas piezas: los mismos colores, tipos, espacios, cristal y movimientos en cada pantalla. Lo que ves aquí es el código real de la app, no un dibujo.</p></header>
+
+  <section><h2 class="s">Color</h2><p class="lead">Neutros casi negros para que la música mande. Los colores del prisma aparecen solo donde algo pesa: el borde del cristal, el agujero negro y el brillo de una portada.</p>
+    <div class="grid g6" id="neutral"></div><div class="grid g6" id="prism" style="margin-top:24px"></div></section>
+
+  <section><h2 class="s">Tipos</h2><p class="lead">Unbounded 800 para el nombre y los títulos grandes. Inter para todo lo demás. Cuatro tamaños de texto y nada más.</p>
+    <div class="type" style="margin-top:32px">
+      <small>Nombre</small><div><canvas id="wm2" style="width:200px;height:56px" role="img" aria-label="Groma"></canvas></div>
+      <small>Título grande, Unbounded 800, 48 a 64 px</small><div><span style="font:800 48px/56px var(--brand);letter-spacing:-.035em;white-space:nowrap">Memories of Tokyo-To</span></div>
+      <small>Título de página, Unbounded 800, 34 px</small><div><span style="font:800 34px/40px var(--brand);letter-spacing:-.03em">Buenas noches</span></div>
+      <small>Sección, Inter 700, 17 px</small><div><span style="font:700 17px/24px var(--font)">Agregado hace poco</span></div>
+      <small>Texto, Inter 400, 14 px</small><div><span style="font:400 14px/24px var(--font)">Es la canción 1 de 2 de Memories of Tokyo-To, que salió en 2018.</span></div>
+      <small>Detalle, Inter 400, 12 px</small><div><span style="font:400 12px/16px var(--font);color:var(--dim)">Texto de Wikipedia, licencia CC BY-SA. Datos de MusicBrainz.</span></div>
+    </div></section>
+
+  <section><h2 class="s">Espacio</h2><p class="lead">Todo se separa con estos siete pasos. Entre botones hay 12, dentro de una tarjeta 16, entre tarjetas 24, alrededor de un panel 32 y entre secciones 48 o más. Esta misma página se arma con ellos.</p>
+    <div class="spec" style="margin-top:32px"><div class="space" id="space"></div></div></section>
+
+  <section><h2 class="s">Radios y sombras</h2><p class="lead">Mientras más grande la pieza, más suave su esquina. La profundidad viene de sombras suaves, nunca de un borde duro.</p>
+    <div class="grid g5" style="margin-top:32px">
+      <div><div class="tile2" style="border-radius:var(--r-s)"></div><b>8 px</b><span>Filas y botones chicos</span></div>
+      <div><div class="tile2" style="border-radius:var(--r-m)"></div><b>12 px</b><span>Menús y botones del menú</span></div>
+      <div><div class="tile2" style="border-radius:var(--r-art)"></div><b>16 px</b><span>Portadas y artistas</span></div>
+      <div><div class="tile2" style="border-radius:var(--r-panel)"></div><b>26 px</b><span>Paneles y ventanas</span></div>
+      <div><div class="tile2" style="border-radius:50%"></div><b>Cápsula</b><span>Reproductor, botones y discos</span></div>
+    </div>
+    <div class="grid g3" style="margin-top:48px">
+      <div><div class="tile2" style="border-radius:var(--r-art);box-shadow:var(--sh-art);aspect-ratio:16/9"></div><b>Portada</b><span>Separa la portada del fondo</span></div>
+      <div><div class="tile2" style="border-radius:var(--r-panel);box-shadow:var(--sh-float);aspect-ratio:16/9"></div><b>Flotante</b><span>Cápsula, menús y ventanas</span></div>
+      <div><div class="tile2" style="border-radius:0;box-shadow:var(--sh-edge-r);aspect-ratio:16/9"></div><b>Borde</b><span>Los menús de los lados sobre el contenido</span></div>
+    </div></section>
+
+  <section><h2 class="s">Pocket Glass</h2><p class="lead">El material de Groma. Tiene tres partes: el cristal que dobla la luz, el líquido magnético que se mueve entre botones y el agujero negro que hunde lo que tocas.</p>
+
+    <h3 class="s">Cristal</h3><p class="lead">Mica para los menús de los lados: opaca, con una textura de color muy difuminada. Cristal para lo que flota: la cápsula, los botones y el buscador. Toma la luz de lo que tiene detrás, la dobla en el borde y la separa en colores.</p>
+    <div class="grid g2">
+      <div class="spec mica" style="height:240px;box-sizing:border-box"><h4>Mica</h4><p>La barra izquierda, el menú derecho y los Ajustes.</p></div>
+      <div class="stage"><canvas class="bg" id="bg1"></canvas><div class="row"><button class="pill pri">▶ Reproducir</button><button class="pill gl">Aleatorio</button><button class="pill gl">Groma</button><button class="sbtn gl" aria-label="Buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button></div></div>
+    </div><p class="cap" id="lensnote"></p>
+
+    <h3 class="s">Líquido magnético</h3><p class="lead">Lo que marca dónde estás es una gota de líquido con imán. Al elegir otro botón, la gota de adelante sale disparada y se pega a él en 0,2 segundos. La de atrás se estira en un cuello delgado y el imán la recoge. Nunca rebota: llega y se queda.</p>
+    <div class="spec" style="margin-top:32px"><div class="liqcol">
+      <div class="demo-v" id="dv"><i class="ind" id="dvind"></i><button class="on">Inicio</button><button>Canciones</button><button>Artistas</button><button>Álbumes</button><button>Géneros</button><button>Carpetas</button></div>
+      <div><div class="demo-h" id="dh"><button aria-pressed="true">Cola</button><button aria-pressed="false">Letra</button><button aria-pressed="false">Detalles</button></div>
+        <div class="steps" style="margin-top:32px">
+          <div><i>1</i><p style="margin:0"><b>Sale</b><span>La gota de adelante deja el botón de un tirón, sin esperar.</span></p></div>
+          <div><i>2</i><p style="margin:0"><b>Se estira</b><span>Entre las dos queda un cuello de líquido que se adelgaza.</span></p></div>
+          <div><i>3</i><p style="margin:0"><b>Se pega</b><span>El imán recoge el resto en el botón nuevo. Total: 0,28 segundos.</span></p></div>
+        </div></div>
+    </div></div>
+    <p class="cap">Se usa en el menú de la izquierda, Cola y Letra, y Cuadrícula y Lista. Con Reducir movimiento la marca cambia de lugar sin moverse.</p>
+
+    <h3 class="s">Agujero negro</h3><p class="lead">Mantén presionado algo para ver sus opciones: la app se hunde alrededor del dedo como si cayera hacia un punto, y al llenarse se abre el menú. El clic derecho hace lo mismo en un instante. Donde va la canción también hay un agujero chico que adelgaza la línea y hunde el color de alrededor.</p>
+    <div class="hole-stage" id="hs" style="margin-top:32px"><canvas class="bg" id="bg3"></canvas><span class="hint">Mantén presionado en cualquier parte</span></div>
+    <div class="spec"><div class="seekdemo"><span id="sdn">1:12</span><div class="track" id="sd" role="slider" aria-label="Avance de la canción" tabindex="0"><i><b id="sdf" style="width:38%"></b></i></div><span class="e">3:11</span></div></div>
+    <p class="cap">Se usa en canciones, álbumes, artistas, géneros, carpetas, playlists, la cola, la cápsula y el nombre Groma. Arrastra la barra para mover el agujero.</p>
+  </section>
+
+  <section><h2 class="s">Movimiento</h2><p class="lead">Lo que aparece cae como una gota y se abre. Lo que se va se hunde hacia un punto. El color de cada pantalla se derrama desde arriba, lento y difuminado.</p>
+    <div class="grid g2" style="margin-top:32px">
+      <div class="glowbox" id="glowbox"><div class="glow pour"><i id="glowi"></i></div><h4>El color se derrama</h4></div>
+      <div><div class="box" id="dropbox">Ajustes, novedades y menús</div><div class="row" style="margin-top:24px"><button class="pill gl" id="bDrop">Caer como gota</button><button class="pill gl" id="bPinch">Hundirse</button><button class="sw" role="switch" aria-checked="false" id="sw1" aria-label="Interruptor de ejemplo"><i></i></button></div></div>
+    </div><p class="cap">Toca el color para verlo derramarse otra vez.</p></section>
+
+  <section><h2 class="s">Piezas</h2><p class="lead">La cápsula del reproductor, las tarjetas, las filas, los menús y los interruptores. Cada pantalla se arma solo con estas.</p>
+    <div class="capwrap" style="margin-top:32px"><canvas class="bg" id="bg2"></canvas>
+      <div class="player gl" id="cap"><button class="art spin" aria-label="Sonando"><canvas id="cv0" style="width:100%;height:100%;border-radius:50%"></canvas></button><div class="meta"><b>Tag Walls, Punch Fascists</b><span>2 Mello</span></div><div class="prog"><span>1:12</span><div class="track" id="cseek"><i><b style="width:38%"></b></i></div><span class="e">3:11</span></div><div class="ctl"><button aria-label="Anterior"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zm3.5 7L19 5v14z"/></svg></button><button class="pp" aria-label="Pausar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button><button aria-label="Siguiente"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5l9.5 7L5 19z"/></svg></button></div><div class="extra"></div></div></div>
+    <div class="cards" style="margin-top:24px" id="cards"></div>
+    <div class="alb" style="margin-top:48px"><div class="thead"><span>#</span><span></span><span>Título</span><span class="c">Género</span><span>Duración</span><span></span></div><div id="rows"></div></div>
+    <p class="cap">En la página de un álbum las pistas van en números romanos. En las demás listas van en números normales.</p>
+    <div class="row" style="margin-top:48px"><div class="ctx static"><div class="h">Tag Walls, 2 Mello</div><button>Reproducir</button><button>Suena después</button><button>Agregar a la cola</button><button>Agregar a playlist…</button><hr><button>Ir al álbum</button><button>Ir al artista</button></div>
+      <div class="seg" role="group" aria-label="Tipo de vista" id="seg"><button aria-pressed="true">Cuadrícula</button><button aria-pressed="false">Lista</button></div></div>
+  </section>
+</div>
+<script src="gravity.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const chip = ([n, c]) => `<div class="chip"><i style="background:${c}"></i><b>${n}</b><span>${c}</span></div>`;
+$('neutral').innerHTML = [['Fondo', '#070709'], ['Panel', '#0f0f11'], ['Superficie', '#18181b'], ['Línea', '#202024'], ['Secundario', '#8a8a94'], ['Texto', '#f4f4f6']].map(chip).join('');
+$('prism').innerHTML = [['Azul', '#3ba6ff'], ['Lila', '#b9a8ff'], ['Rosa', '#ff5d8f'], ['Naranja', '#ffb35c'], ['Tenue', '#5b5b66'], ['Agujero', '#000000']].map(chip).join('');
+$('space').innerHTML = [4, 8, 12, 16, 24, 32, 48].map(v => `<div><div class="q" style="width:${v}px;height:${v}px"></div><small>${v}</small></div>`).join('');
+function art(cv, seed, wide) { const W = cv.width = wide ? 960 : 480, H = cv.height = 480, g = cv.getContext('2d'); const pal = [['#3ba6ff', '#b9a8ff'], ['#ff5d8f', '#ffb35c'], ['#b9a8ff', '#ff5d8f'], ['#ffb35c', '#3ba6ff'], ['#2fd3a0', '#3ba6ff']][seed % 5];
+  const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#0b0b0e'); gr.addColorStop(1, '#1a1a22'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 3; i++) { const r = g.createRadialGradient(90 + ((seed * 97 + i * 131) % 300), 90 + ((seed * 53 + i * 89) % 300), 0, 240, 240, 360); r.addColorStop(0, pal[i % 2]); r.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = .7; g.fillStyle = r; g.fillRect(0, 0, W, H); }
+  g.globalAlpha = 1; if (wide) return; g.fillStyle = '#000'; g.beginPath(); g.arc(240 + (seed % 3 - 1) * 48, 252, 54, 0, 7); g.fill(); }
+function stripes(cv) { art(cv, 2, true); const W = cv.width, H = cv.height, g = cv.getContext('2d'); g.globalAlpha = .5; g.strokeStyle = '#f4f4f6'; g.lineWidth = 1; for (let x = 0; x < W; x += 24) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } for (let y = 0; y < H; y += 24) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); } g.globalAlpha = 1; }
+art($('bg1'), 1, true); art($('bg2'), 2, true); art($('cv0'), 3); stripes($('bg3'));
+$('glowi').style.backgroundImage = `url(${$('bg1').toDataURL()})`;
+[['Memories of Tokyo-To', '2 Mello, 2018'], ['Halfaxa', 'Grimes, 2010'], ['Geidi Primes', 'Grimes, 2016'], ['Grimes', 'Artista, 3 álbumes']].forEach(([t, s], i) => {
+  const c = document.createElement('div'); c.className = 'card'; const cv = document.createElement('canvas'); art(cv, i + 2); cv.style.width = '100%'; cv.style.height = '100%';
+  const box = document.createElement('div'); box.className = 'cv'; box.append(cv); c.append(box); c.insertAdjacentHTML('beforeend', `<b>${t}</b><span>${s}</span>`); $('cards').append(c); GRAV.hold(c, () => {});
+});
+[['I', 'Tag Walls, Punch Fascists', 'Jet Set Radio', '3:11'], ['II', 'Ba-da-Ba', 'Jet Set Radio', '3:56'], ['III', 'Sneakman', 'Jet Set Radio', '4:11'], ['IV', 'Humming the Bassline', 'Jet Set Radio', '3:44']].forEach((r, i) => {
+  const d = document.createElement('div'); d.className = 'trow' + (i === 0 ? ' cur' : ''); d.innerHTML = `<span class="n rom">${i === 0 ? '<span class="bars"><i></i><i></i><i></i></span>' : r[0]}</span><button class="st" aria-label="Favorita">☆</button><div class="t"><b>${r[1]}</b><span>2 Mello</span></div><span class="c">${r[2]}</span><span class="d">${r[3]}</span><span></span>`; $('rows').append(d); GRAV.hold(d, () => {});
+});
+document.querySelectorAll('.gl').forEach(b => { GRAV.glass(b, b.id === 'cap' ? 1 : .9); if (b.id !== 'cap') GRAV.pull(b, 3); });
+document.querySelectorAll('.pill.pri').forEach(b => GRAV.pull(b, 3));
+GRAV.wordmark($('wm')); GRAV.wordmark($('wm2'));
+$('lensnote').textContent = GRAV.ok ? 'En este navegador el cristal dobla la luz de verdad, igual que en la app de Windows.' : 'Este navegador no dobla la luz con filtros: aquí el cristal se ve solo difuminado. En la app de Windows se ve completo.';
+// líquido magnético, vertical y horizontal
+const L = GRAV.liquid($('dvind'), 'y'), vb = [...document.querySelectorAll('#dv button')];
+const placeV = a => { const on = document.querySelector('#dv button.on'); L.move(on.offsetTop, on.offsetHeight, a); };
+vb.forEach(b => b.addEventListener('click', () => { vb.forEach(x => x.classList.toggle('on', x === b)); placeV(true); })); requestAnimationFrame(() => placeV(false));
+const segPress = g => g.querySelectorAll('button').forEach(b => b.addEventListener('click', () => g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)))));
+segPress($('dh')); segPress($('seg')); GRAV.liquidGroup($('dh'), 'x'); GRAV.liquidGroup($('seg'), 'x');
+// agujero negro: presionar deforma
+GRAV.hold($('hs'), () => {}, 700);
+// la barra de ejemplo
+GRAV.headHole($('sd')); GRAV.headHole($('cseek'));
+(() => { const t = $('sd'), f = $('sdf'); let on = false; const at = e => { const r = t.getBoundingClientRect(), p = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); f.style.width = p * 100 + '%'; const s = Math.round(p * 191); $('sdn').textContent = `${(s / 60) | 0}:${String(s % 60).padStart(2, '0')}`; };
+  t.addEventListener('pointerdown', e => { on = true; t.classList.add('drag'); t.setPointerCapture(e.pointerId); at(e); }); t.addEventListener('pointermove', e => on && at(e)); t.addEventListener('pointerup', () => { on = false; t.classList.remove('drag'); }); })();
+$('bDrop').addEventListener('click', () => GRAV.drop($('dropbox'), 26));
+$('bPinch').addEventListener('click', () => GRAV.pinch($('dropbox'), () => setTimeout(() => { $('dropbox').getAnimations().forEach(a => a.cancel()); GRAV.drop($('dropbox'), 26); }, 300)));
+$('sw1').addEventListener('click', e => { const b = e.currentTarget, v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', String(v)); });
+$('glowbox').addEventListener('click', () => { const g = document.querySelector('#glowbox .glow'); g.classList.remove('pour'); void g.offsetWidth; g.classList.add('pour'); });
+</script>
+</body></html>
